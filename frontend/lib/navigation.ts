@@ -8,6 +8,7 @@ import {
   FileBarChart,
   GraduationCap,
   History,
+  KeyRound,
   LayoutDashboard,
   QrCode,
   ScanFace,
@@ -83,6 +84,7 @@ export const navigation: Record<Role, NavGroup[]> = {
       label: "Governance",
       items: [
         { label: "Audit logs", href: "/admin/audit-logs", icon: ScrollText },
+        { label: "Change password", href: "/admin/change-password", icon: KeyRound },
       ],
     },
   ],

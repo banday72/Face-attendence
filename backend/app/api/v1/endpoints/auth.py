@@ -40,6 +40,7 @@ from app.models import (
 from app.schemas.auth import (
     AccessTokenOut,
     AuthOut,
+    ChangePasswordIn,
     InviteDetailsOut,
     InviteRegisterIn,
     LoginIn,
@@ -427,6 +428,39 @@ def logout(request: Request, response: Response, db: DB_Dependency) -> Response:
         if stored is not None and stored.revoked_at is None:
             stored.revoked_at = utcnow()
             db.commit()
+    response.delete_cookie(key=REFRESH_COOKIE, path="/api/v1/auth")
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
+
+
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+@login_limit
+def change_password(
+    payload: ChangePasswordIn,
+    request: Request,
+    response: Response,
+    db: DB_Dependency,
+    user: User = Depends(get_current_user),
+) -> Response:
+    if not verify_password(payload.current_password, user.hashed_password):
+        raise AppError(401, "unauthenticated", "Current password is incorrect")
+    user.hashed_password = hash_password(payload.new_password)
+    user.updated_at = utcnow()
+    revoked_at = utcnow()
+    revoked = db.query(RefreshToken).filter(
+        RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)
+    ).update({"revoked_at": revoked_at}, synchronize_session=False)
+    write_audit_log(
+        db,
+        action="user.password_changed",
+        entity_type="user",
+        entity_id=user.id,
+        actor=user,
+        before={"hashed_password": "<redacted>"},
+        after={"revoked_sessions": revoked},
+        request=request,
+    )
+    db.commit()
     response.delete_cookie(key=REFRESH_COOKIE, path="/api/v1/auth")
     response.status_code = status.HTTP_204_NO_CONTENT
     return response

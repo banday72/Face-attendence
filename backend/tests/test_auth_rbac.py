@@ -62,6 +62,67 @@ def test_public_health_and_auth_flow(client: TestClient, db_session: Session) ->
     assert me.json()["university_id"] == "STU-NEW"
 
 
+def test_change_password_revokes_sessions_and_requires_current(
+    client: TestClient, db_session: Session
+) -> None:
+    email = "change.password@university.edu"
+    create_user(db_session, email=email, password="Admin123!", role="admin", full_name="Admin")
+    headers = login_headers(client, email, "Admin123!")
+
+    wrong = client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={"current_password": "Wrong123!", "new_password": "Admin456!"},
+    )
+    assert wrong.status_code == 401
+    assert wrong.json()["error"]["code"] == "unauthenticated"
+
+    same = client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={"current_password": "Admin123!", "new_password": "Admin123!"},
+    )
+    assert same.status_code == 422
+
+    changed = client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={"current_password": "Admin123!", "new_password": "Admin456!"},
+    )
+    assert changed.status_code == 204, changed.text
+    assert "refresh_token" not in changed.cookies
+
+    remaining = db_session.scalars(
+        select(RefreshToken).where(
+            RefreshToken.user_id == db_session.scalars(
+                select(User.id).where(User.email == email)
+            ).one(),
+            RefreshToken.revoked_at.is_(None),
+        )
+    ).all()
+    assert remaining == []
+
+    old_login = client.post("/api/v1/auth/login", json={"email": email, "password": "Admin123!"})
+    assert old_login.status_code == 401
+    new_login = client.post("/api/v1/auth/login", json={"email": email, "password": "Admin456!"})
+    assert new_login.status_code == 200
+
+
+def test_change_password_rejects_weak_new_password(
+    client: TestClient, db_session: Session
+) -> None:
+    email = "weak.password@university.edu"
+    create_user(db_session, email=email, password="Admin123!", role="admin", full_name="Admin")
+    headers = login_headers(client, email, "Admin123!")
+
+    response = client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={"current_password": "Admin123!", "new_password": "weak"},
+    )
+    assert response.status_code == 422
+
+
 def test_role_guards_on_admin_endpoints(client: TestClient, db_session: Session) -> None:
     create_user(db_session, email="guard.student@university.edu", password="Student123!", role="student")
     student_headers = login_headers(client, "guard.student@university.edu", "Student123!")

@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from typing import Literal
 
-from pydantic import EmailStr, Field, field_validator
+from pydantic import EmailStr, Field, field_validator, model_validator
 
 from app.schemas.common import ORMModel, StrictModel
 
@@ -53,6 +53,22 @@ class ProfessorRegisterIn(StrictModel):
 class LoginIn(StrictModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=72)
+
+
+class ChangePasswordIn(StrictModel):
+    current_password: str = Field(min_length=1, max_length=72)
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def check_new_password(cls, value: str) -> str:
+        return validate_password(value)
+
+    @model_validator(mode="after")
+    def passwords_must_differ(self) -> ChangePasswordIn:
+        if self.current_password == self.new_password:
+            raise ValueError("new password must differ from current password")
+        return self
 
 
 class AccessTokenOut(StrictModel):
