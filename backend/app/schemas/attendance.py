@@ -21,9 +21,9 @@ FaceStatus = Literal["verified", "failed", "not_required"]
 
 class QRCheckInIn(StrictModel):
     token: str = Field(pattern=r"^uat:v1:[A-Za-z0-9_-]+$")
-    latitude: float = Field(ge=-90, le=90)
-    longitude: float = Field(ge=-180, le=180)
-    accuracy: float = Field(ge=0)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    accuracy: float | None = Field(default=None, ge=0)
 
 
 class FaceCheckInIn(StrictModel):

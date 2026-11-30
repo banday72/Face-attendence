@@ -37,11 +37,9 @@ def ensure_enrolled(db: Session, student: Student, class_id: str) -> Enrollment:
     return enrollment
 
 
-def ensure_session_open(session: AttendanceSession, now: datetime) -> None:
+def ensure_session_open(session: AttendanceSession) -> None:
     if session.status != "active":
         raise AppError(409, "conflict", "Attendance session is not open", {"status": session.status})
-    if now < session.starts_at or now > session.ends_at:
-        raise AppError(403, "session_expired", "Attendance session is outside its scheduled time window")
 
 
 def determine_status(now: datetime, session: AttendanceSession) -> str:
@@ -108,9 +106,9 @@ def qr_check_in(
     *,
     student: Student,
     token: str,
-    latitude: float,
-    longitude: float,
-    accuracy: float,
+    latitude: float | None = None,
+    longitude: float | None = None,
+    accuracy: float | None = None,
     now: datetime | None = None,
 ) -> AttendanceRecord:
     now = now or utcnow()
@@ -119,7 +117,7 @@ def qr_check_in(
     if session is None:
         raise AppError(403, "conflict", "QR token is not valid", {"code_detail": "qr_token_invalid"})
 
-    ensure_session_open(session, now)
+    ensure_session_open(session)
     qr_service.validate_qr_token(db, session, token, now)
     if session.require_face:
         raise AppError(
@@ -166,7 +164,7 @@ def face_check_in(
     if session is None:
         raise AppError(404, "not_found", "Session not found")
 
-    ensure_session_open(session, now)
+    ensure_session_open(session)
     ensure_enrolled(db, student, session.class_id)
     if _duplicate_record(db, session.id, student.id):
         raise AppError(409, "duplicate_attendance", "Attendance has already been recorded for this session")

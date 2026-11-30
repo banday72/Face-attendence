@@ -59,6 +59,68 @@ def test_qr_duplicate_and_expired_tokens(client: TestClient, db_session: Session
     assert expired.json()["error"]["code"] == "session_expired"
 
 
+def test_qr_check_in_without_coordinates_when_location_not_required(
+    client: TestClient, db_session: Session
+) -> None:
+    data = create_academic_data(db_session)
+    session = create_session_record(db_session, data, require_location=False)
+    professor_headers = login_headers(client, "prof@university.edu", "Professor123!")
+    token = start_session_via_api(client, session.id, professor_headers)
+    student_headers = login_headers(client, "enrolled@university.edu", "Student123!")
+
+    response = client.post(
+        "/api/v1/attendance/qr",
+        headers=student_headers,
+        json={"token": token},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "present"
+    assert response.json()["location_status"] == "not_required"
+
+
+def test_qr_check_in_requires_coordinates_when_session_requires_location(
+    client: TestClient, db_session: Session
+) -> None:
+    data = create_academic_data(db_session)
+    session = create_session_record(db_session, data)
+    professor_headers = login_headers(client, "prof@university.edu", "Professor123!")
+    token = start_session_via_api(client, session.id, professor_headers)
+    student_headers = login_headers(client, "enrolled@university.edu", "Student123!")
+
+    response = client.post(
+        "/api/v1/attendance/qr",
+        headers=student_headers,
+        json={"token": token},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+    assert "Location coordinates are required" in response.json()["error"]["message"]
+
+
+def test_active_session_accepts_check_in_outside_scheduled_window(
+    client: TestClient, db_session: Session
+) -> None:
+    now = utcnow()
+    data = create_academic_data(db_session)
+    session = create_session_record(
+        db_session,
+        data,
+        starts_at=now + timedelta(hours=1),
+        ends_at=now + timedelta(hours=2),
+    )
+    professor_headers = login_headers(client, "prof@university.edu", "Professor123!")
+    token = start_session_via_api(client, session.id, professor_headers)
+    student_headers = login_headers(client, "enrolled@university.edu", "Student123!")
+
+    response = client.post(
+        "/api/v1/attendance/qr",
+        headers=student_headers,
+        json={"token": token, "latitude": 37.7749, "longitude": -122.4194, "accuracy": 5},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "present"
+
+
 def test_closing_session_marks_enrolled_students_absent(client: TestClient, db_session: Session) -> None:
     data = create_academic_data(db_session)
     second_enrollment = Enrollment(

@@ -148,7 +148,6 @@ def active_sessions(
 ) -> Page[ActiveSessionOut]:
     params = pagination(page, page_size)
     student = student_profile(db, user)
-    now = utcnow()
     query = (
         select(AttendanceSession)
         .join(Enrollment, Enrollment.class_id == AttendanceSession.class_id)
@@ -156,8 +155,6 @@ def active_sessions(
             Enrollment.student_id == student.id,
             Enrollment.status == "enrolled",
             AttendanceSession.status == "active",
-            AttendanceSession.starts_at <= now,
-            AttendanceSession.ends_at >= now,
         )
         .order_by(AttendanceSession.starts_at.desc())
     )
