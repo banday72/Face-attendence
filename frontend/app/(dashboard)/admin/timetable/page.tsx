@@ -69,7 +69,7 @@ import type {
   TimetableEntry,
   TimetableView,
 } from "@/lib/types";
-import { cn, formatDate, formatTime } from "@/lib/utils";
+import { cn, formatDate, formatTime, shiftDateInput, todayInput, weekStartInput } from "@/lib/utils";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_FULL = [
@@ -114,8 +114,6 @@ interface ScheduleForm {
   monthly_mode: "date" | "weekday";
 }
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
-
 const emptyForm = (): ScheduleForm => ({
   kind: "class",
   class_id: "",
@@ -131,7 +129,7 @@ const emptyForm = (): ScheduleForm => ({
   class_type: "Lecture",
   notes: "",
   recurrence_type: "weekly",
-  start_date: todayIso(),
+  start_date: todayInput(),
   end_date: "",
   custom_dates: [],
   holiday_dates: [],
@@ -149,12 +147,6 @@ function optionsFrom<T extends { id: string }>(
     label: label(item),
     description: describe?.(item),
   }));
-}
-
-function shiftDate(value: string, days: number): string {
-  const date = new Date(`${value}T00:00:00`);
-  date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 function buildPayload(form: ScheduleForm): Record<string, unknown> {
@@ -211,7 +203,7 @@ function formFromGroup(group: ScheduleGroup): ScheduleForm {
 
 export default function AdminTimetablePage() {
   const [view, setView] = useState<TimetableView>("week");
-  const [anchor, setAnchor] = useState(todayIso());
+  const [anchor, setAnchor] = useState(todayInput());
   const [departmentId, setDepartmentId] = useState("");
   const [semesterId, setSemesterId] = useState("");
   const [professorId, setProfessorId] = useState("");
@@ -238,7 +230,7 @@ export default function AdminTimetablePage() {
       query: {
         view,
         from_date: anchor,
-        to_date: view === "list" ? shiftDate(anchor, 30) : undefined,
+        to_date: view === "list" ? shiftDateInput(anchor, 30) : undefined,
         department_id: departmentId || undefined,
         semester_id: semesterId || undefined,
         professor_id: professorId || undefined,
@@ -410,7 +402,7 @@ export default function AdminTimetablePage() {
 
   const resetFilters = () => {
     setView("week");
-    setAnchor(todayIso());
+    setAnchor(todayInput());
     setDepartmentId("");
     setSemesterId("");
     setProfessorId("");
@@ -675,13 +667,13 @@ export default function AdminTimetablePage() {
             ))}
           </div>
           <div className="flex items-center gap-1">
-            <Button size="icon-sm" variant="outline" onClick={() => setAnchor(shiftDate(anchor, view === "month" ? -30 : view === "week" ? -7 : -1))}>
+            <Button size="icon-sm" variant="outline" onClick={() => setAnchor(shiftDateInput(anchor, view === "month" ? -30 : view === "week" ? -7 : -1))}>
               <ChevronLeft />
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setAnchor(todayIso())}>
+            <Button size="sm" variant="outline" onClick={() => setAnchor(todayInput())}>
               Today
             </Button>
-            <Button size="icon-sm" variant="outline" onClick={() => setAnchor(shiftDate(anchor, view === "month" ? 30 : view === "week" ? 7 : 1))}>
+            <Button size="icon-sm" variant="outline" onClick={() => setAnchor(shiftDateInput(anchor, view === "month" ? 30 : view === "week" ? 7 : 1))}>
               <ChevronRight />
             </Button>
           </div>
@@ -787,7 +779,7 @@ export default function AdminTimetablePage() {
               return (
                 <div className="grid gap-3 overflow-x-auto p-4 md:grid-cols-7">
                   {DAY_FULL.map((day, index) => {
-                    const date = shiftDate(anchor, index - new Date(`${anchor}T00:00:00`).getDay() + (new Date(`${anchor}T00:00:00`).getDay() === 0 ? -6 : 1));
+                    const date = shiftDateInput(weekStartInput(anchor), index);
                     const items = entriesByDate.get(date) ?? [];
                     return (
                       <div key={day} className="min-w-44 space-y-2">

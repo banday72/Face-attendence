@@ -1,5 +1,5 @@
 import { clsx, type ClassValue } from "clsx";
-import { format, isValid, parseISO } from "date-fns";
+import { addDays, format, isValid, parseISO } from "date-fns";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]): string {
@@ -8,7 +8,7 @@ export function cn(...inputs: ClassValue[]): string {
 
 export function formatDate(value?: string, pattern = "MMM d, yyyy"): string {
   if (!value) return "—";
-  const date = value.includes("T") ? parseISO(value) : new Date(value);
+  const date = parseISO(value);
   return isValid(date) ? format(date, pattern) : "—";
 }
 
@@ -29,7 +29,20 @@ export function toDateTimeLocal(value: Date): string {
 }
 
 export function toDateInput(value: Date): string {
-  return value.toISOString().slice(0, 10);
+  return format(value, "yyyy-MM-dd");
+}
+
+export function todayInput(): string {
+  return toDateInput(new Date());
+}
+
+export function shiftDateInput(value: string, days: number): string {
+  return toDateInput(addDays(parseISO(value), days));
+}
+
+export function weekStartInput(value: string): string {
+  const day = parseISO(value).getDay();
+  return shiftDateInput(value, day === 0 ? -6 : 1 - day);
 }
 
 export function percent(value: number): string {
