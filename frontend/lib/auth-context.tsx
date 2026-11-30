@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -34,6 +34,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<AuthStatus>("loading");
 
@@ -76,6 +77,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener("auth:unauthorized", clearSession);
     return () => window.removeEventListener("auth:unauthorized", clearSession);
   }, [clearSession]);
+
+  useEffect(() => {
+    const redirect = () => router.replace("/admin/change-password");
+    window.addEventListener("auth:password-change-required", redirect);
+    return () => window.removeEventListener("auth:password-change-required", redirect);
+  }, [router]);
 
   const acceptAuth = useCallback((payload: unknown): User => {
     const envelope = isRecord(payload) ? payload : {};

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.bootstrap_admin import bootstrap_admin
 from app.core.config import (
     DEFAULT_FACE_ENCRYPTION_KEY,
     DEFAULT_JWT_SECRET,
@@ -184,6 +185,42 @@ def test_demo_account_helpers_deactivate_when_deployed(
     db_session.commit()
     db_session.refresh(user)
     assert user.is_active is False
+
+
+def test_bootstrap_admin_must_change_temporary_password(
+    client: TestClient, db_session: Session
+) -> None:
+    email = "bootstrap.admin@university.edu"
+    user, temporary_password = bootstrap_admin(
+        db_session, email=email, full_name="Bootstrap Admin"
+    )
+    db_session.commit()
+    assert user.must_change_password is True
+
+    login = client.post(
+        "/api/v1/auth/login", json={"email": email, "password": temporary_password}
+    )
+    assert login.status_code == 200, login.text
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    blocked = client.get("/api/v1/auth/me", headers=headers)
+    assert blocked.status_code == 403
+    assert blocked.json()["error"]["code"] == "password_change_required"
+
+    changed = client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={
+            "current_password": temporary_password,
+            "new_password": "PermanentAdmin123!",
+        },
+    )
+    assert changed.status_code == 204, changed.text
+    db_session.refresh(user)
+    assert user.must_change_password is False
+
+    allowed = client.get("/api/v1/auth/me", headers=headers)
+    assert allowed.status_code == 200, allowed.text
 
 
 def test_role_guards_on_admin_endpoints(client: TestClient, db_session: Session) -> None:

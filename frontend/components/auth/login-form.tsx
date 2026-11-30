@@ -47,7 +47,12 @@ export function LoginForm() {
     try {
       const user = await login(email.trim(), password);
       toast.success(`Welcome back, ${user.full_name.split(" ")[0] || "there"}`);
-      router.replace(homeForRole(user.role));
+      if (user.must_change_password) {
+        toast.info("Change your temporary password first.");
+        router.replace("/admin/change-password");
+      } else {
+        router.replace(homeForRole(user.role));
+      }
     } catch (caught) {
       const message = errorMessage(caught);
       setError(message);

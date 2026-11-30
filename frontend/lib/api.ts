@@ -250,7 +250,15 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    throw await parseApiError(response);
+    const error = await parseApiError(response);
+    if (
+      error.code === "password_change_required" &&
+      path !== "/auth/change-password" &&
+      typeof window !== "undefined"
+    ) {
+      window.dispatchEvent(new CustomEvent("auth:password-change-required"));
+    }
+    throw error;
   }
 
   if (response.status === 204 || response.headers.get("content-length") === "0") {

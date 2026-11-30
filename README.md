@@ -120,6 +120,16 @@ Additional seeded accounts use the same role passwords: `professor2@university.e
 
 To seed a shared non-production database explicitly, set `FORCE_SEED=1` and run `python -m app.seed`.
 
+## Production admin bootstrap
+
+Run this with the production backend environment and `DATABASE_URL`:
+
+```bash
+python -m app.bootstrap_admin --email owner@yourdomain.edu --full-name "Owner Admin"
+```
+
+It prints a one-time temporary password. Sign in and change it immediately in **Admin → Change password**. Add `--reset` to rotate an existing non-demo admin.
+
 ## End-to-end attendance flow
 
 1. Log in as the professor and open **Sessions**.

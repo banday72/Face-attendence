@@ -53,6 +53,7 @@ export interface User {
   department_name?: string;
   phone?: string;
   is_active: boolean;
+  must_change_password?: boolean;
   created_at?: string;
 }
 

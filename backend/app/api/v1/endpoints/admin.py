@@ -1229,6 +1229,7 @@ def reset_user_password(
     if user.role == "admin":
         raise AppError(409, "conflict", "Admin passwords cannot be reset from user management")
     user.hashed_password = hash_password(payload.password)
+    user.must_change_password = True
     user.updated_at = utcnow()
     revoked_at = utcnow()
     revoked = db.query(RefreshToken).filter(

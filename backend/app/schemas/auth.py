@@ -83,6 +83,7 @@ class UserOut(ORMModel):
     full_name: str
     role: Role
     is_active: bool
+    must_change_password: bool = False
     phone: str | None
     created_at: datetime
 

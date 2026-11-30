@@ -31,7 +31,11 @@ def get_db_session() -> Iterator[Session]:
     yield from get_db()
 
 
-def get_current_user(db: Session = Depends(get_db), token: str | None = Depends(oauth2_scheme)) -> User:
+def get_current_user(
+    request: Request,
+    db: Session = Depends(get_db),
+    token: str | None = Depends(oauth2_scheme),
+) -> User:
     if not token:
         raise AppError(401, "unauthenticated", "Authentication credentials were not provided")
     try:
@@ -45,6 +49,8 @@ def get_current_user(db: Session = Depends(get_db), token: str | None = Depends(
         raise AppError(401, "unauthenticated", "User account is inactive or no longer exists")
     if not settings.demo_accounts_allowed and is_demo_account_email(user.email):
         raise AppError(401, "unauthenticated", "Demo accounts are disabled in this environment")
+    if user.must_change_password and not request.url.path.endswith("/auth/change-password"):
+        raise AppError(403, "password_change_required", "Change your temporary password before continuing")
     return user
 
 

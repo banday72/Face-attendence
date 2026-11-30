@@ -457,6 +457,7 @@ def change_password(
     if not verify_password(payload.current_password, user.hashed_password):
         raise AppError(401, "unauthenticated", "Current password is incorrect")
     user.hashed_password = hash_password(payload.new_password)
+    user.must_change_password = False
     user.updated_at = utcnow()
     revoked_at = utcnow()
     revoked = db.query(RefreshToken).filter(

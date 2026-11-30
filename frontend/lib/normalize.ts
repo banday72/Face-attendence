@@ -203,6 +203,10 @@ export function normalizeUser(value: unknown): User {
       pick(toRaw(raw.department), ["name"]),
     phone: pick(raw, ["phone", "phone_number"]),
     is_active: raw.is_active === undefined ? true : bool(raw.is_active, true),
+    must_change_password:
+      raw.must_change_password === undefined
+        ? false
+        : bool(raw.must_change_password, false),
     created_at: pick(raw, ["created_at", "createdAt"]),
   };
 }
