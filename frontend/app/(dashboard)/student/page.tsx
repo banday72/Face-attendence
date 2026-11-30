@@ -6,8 +6,10 @@ import {
   CalendarCheck2,
   CalendarClock,
   GraduationCap,
+  QrCode,
   Radio,
   RefreshCw,
+  ScanFace,
   TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
@@ -87,8 +89,16 @@ export default function StudentDashboardPage() {
         <Card className="border-primary/40 bg-primary/5">
           <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
-              <CardTitle className="flex items-center gap-2">
+              <CardTitle className="flex flex-wrap items-center gap-2">
                 <Radio className="size-4 text-primary" /> Live session in progress
+                <Badge variant="outline" className="text-[10px]">
+                  {liveSession.require_face ? (
+                    <ScanFace className="size-3" />
+                  ) : (
+                    <QrCode className="size-3" />
+                  )}
+                  {liveSession.require_face ? "Face" : "QR"}
+                </Badge>
               </CardTitle>
               <p className="text-sm text-muted-foreground">
                 {liveSession.course_name || liveSession.class_name || "Class"}
@@ -106,10 +116,14 @@ export default function StudentDashboardPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <Button asChild size="sm">
-                <Link href="/student/scan">Scan QR</Link>
+                <Link href={liveSession.require_face ? "/student/face-attendance" : "/student/scan"}>
+                  {liveSession.require_face ? "Face check-in" : "Scan QR"}
+                </Link>
               </Button>
               <Button asChild variant="outline" size="sm">
-                <Link href="/student/face-attendance">Face check-in</Link>
+                <Link href={liveSession.require_face ? "/student/scan" : "/student/face-attendance"}>
+                  {liveSession.require_face ? "Scan page" : "Face check-in"}
+                </Link>
               </Button>
             </div>
           </CardHeader>

@@ -60,12 +60,13 @@ export default function FaceAttendancePage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const sessions = useActiveSessions();
+  const activeSessions = (sessions.data ?? []).filter((session) => session.require_face);
   const faceStatus = useResource(
     useCallback(() => api.get<unknown>("/face/status").then(normalizeFaceStatus), []),
   );
 
   useEffect(() => {
-    const firstId = sessions.data?.[0]?.id;
+    const firstId = (sessions.data ?? []).find((session) => session.require_face)?.id;
     if (!selectedId && firstId) setSelectedId(firstId);
   }, [selectedId, sessions.data]);
 
@@ -99,7 +100,7 @@ export default function FaceAttendancePage() {
     }
   };
 
-  const selected = (sessions.data ?? []).find((item) => item.id === selectedId);
+  const selected = activeSessions.find((item) => item.id === selectedId);
   const challengeKey = selected?.challenge;
   const challengeLabel = challengeKey
     ? FACE_CHALLENGES.find((item) => item.key === challengeKey)?.label ?? challengeKey
@@ -197,8 +198,6 @@ export default function FaceAttendancePage() {
       setSubmitting(false);
     }
   };
-
-  const activeSessions = sessions.data ?? [];
 
   return (
     <div className="space-y-6">
@@ -351,7 +350,7 @@ export default function FaceAttendancePage() {
           <Card>
             <CardHeader>
               <CardTitle>Active sessions</CardTitle>
-              <CardDescription>Choose the session you are attending right now.</CardDescription>
+              <CardDescription>Choose a face-enabled session you are attending right now.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {sessions.loading ? (
@@ -360,12 +359,12 @@ export default function FaceAttendancePage() {
                 <p className="text-sm text-destructive">{errorMessage(sessions.error)}</p>
               ) : activeSessions.length === 0 ? (
                 <div className="rounded-md border border-dashed border-border p-6 text-center">
-                  <p className="text-sm font-medium">No active sessions</p>
+                  <p className="text-sm font-medium">No face-required sessions</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Face check-in opens when your professor starts a session.
+                    Face check-in opens when your professor starts a session with face enabled.
                   </p>
                   <Button variant="ghost" size="sm" className="mt-3" asChild>
-                    <Link href="/student/schedule">View schedule</Link>
+                    <Link href="/student/scan">Scan QR instead</Link>
                   </Button>
                 </div>
               ) : (

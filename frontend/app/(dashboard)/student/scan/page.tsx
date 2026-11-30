@@ -8,7 +8,9 @@ import {
   CircleAlert,
   KeyRound,
   MapPin,
+  QrCode,
   Radio,
+  ScanFace,
   ScanLine,
   XCircle,
 } from "lucide-react";
@@ -188,7 +190,7 @@ export default function StudentScanPage() {
               <Radio className="size-4 text-primary" /> Active sessions
             </CardTitle>
             <CardDescription>
-              Sessions currently open for check-in. Scan the QR displayed in class.
+              Sessions currently open for check-in. QR sessions use the scanner; face sessions use face verification.
             </CardDescription>
           </div>
           <Button asChild variant="outline" size="sm">
@@ -207,16 +209,48 @@ export default function StudentScanPage() {
                   key={session.id}
                   className="rounded-md border border-border bg-muted/30 p-3 text-sm"
                 >
-                  <p className="font-medium">
-                    {session.course_name || session.class_name || "Class"}
-                    {session.section ? ` · ${session.section}` : ""}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {session.classroom_name || "Classroom not set"}
-                    {session.started_at || session.start_time
-                      ? ` · Started ${formatDateTime(session.started_at || session.start_time || "")}`
-                      : ""}
-                  </p>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium">
+                        {session.course_name || session.class_name || "Class"}
+                        {session.section ? ` · ${session.section}` : ""}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {session.classroom_name || "Classroom not set"}
+                        {session.started_at || session.start_time
+                          ? ` · Started ${formatDateTime(session.started_at || session.start_time || "")}`
+                          : ""}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {session.require_face ? (
+                        <Badge variant="outline" className="text-[10px]">
+                          <ScanFace className="size-3" /> Face
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-[10px]">
+                          <QrCode className="size-3" /> QR
+                        </Badge>
+                      )}
+                      {session.require_location ? (
+                        <Badge variant="outline" className="text-[10px]">
+                          <MapPin className="size-3" /> GPS
+                        </Badge>
+                      ) : null}
+                    </div>
+                  </div>
+                  {session.require_face ? (
+                    <p className="mt-2 text-xs text-primary">
+                      Face required.{" "}
+                      <Link className="underline" href="/student/face-attendance">
+                        Open face check-in
+                      </Link>
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Scan the professor’s QR below to check in.
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
