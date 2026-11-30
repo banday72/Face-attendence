@@ -5,9 +5,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import DEFAULT_FACE_ENCRYPTION_KEY, DEFAULT_JWT_SECRET, Settings
+from app.core.config import (
+    DEFAULT_FACE_ENCRYPTION_KEY,
+    DEFAULT_JWT_SECRET,
+    Settings,
+    settings,
+)
 from app.core.security import hash_token
 from app.models import Department, Professor, RefreshToken, Student, User
+from app.seed import _get_or_create_user, disable_demo_accounts
 from app.utils.uuid import new_uuid, utcnow
 from tests.conftest import (
     create_user,
@@ -121,6 +127,63 @@ def test_change_password_rejects_weak_new_password(
         json={"current_password": "Admin123!", "new_password": "weak"},
     )
     assert response.status_code == 422
+
+
+def test_public_demo_accounts_are_blocked_when_deployed(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email = "admin@university.edu"
+    user = create_user(db_session, email=email, password="Admin123!", role="admin", full_name="Admin")
+    headers = login_headers(client, email, "Admin123!")
+    monkeypatch.setattr(settings, "environment", "production")
+
+    login = client.post("/api/v1/auth/login", json={"email": email, "password": "Admin123!"})
+    assert login.status_code == 403
+    assert login.json()["error"]["code"] == "forbidden"
+
+    me = client.get("/api/v1/auth/me", headers=headers)
+    assert me.status_code == 401
+    assert me.json()["error"]["code"] == "unauthenticated"
+
+    refresh = client.post("/api/v1/auth/refresh")
+    assert refresh.status_code == 401
+    assert "refresh_token" not in refresh.cookies
+
+    active_tokens = db_session.scalars(
+        select(RefreshToken).where(
+            RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)
+        )
+    ).all()
+    assert active_tokens == []
+
+
+def test_regular_accounts_still_login_when_demo_accounts_are_blocked(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email = "real.admin@university.edu"
+    create_user(db_session, email=email, password="RealAdmin123!", role="admin", full_name="Real Admin")
+    monkeypatch.setattr(settings, "environment", "production")
+
+    login = client.post("/api/v1/auth/login", json={"email": email, "password": "RealAdmin123!"})
+    assert login.status_code == 200, login.text
+
+
+def test_demo_account_helpers_deactivate_when_deployed(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "environment", "production")
+    email = "student@university.edu"
+    user = _get_or_create_user(
+        db_session, email=email, password="Student123!", full_name="Demo Student", role="student"
+    )
+    assert user.is_active is False
+
+    user.is_active = True
+    db_session.commit()
+    assert disable_demo_accounts(db_session) == 1
+    db_session.commit()
+    db_session.refresh(user)
+    assert user.is_active is False
 
 
 def test_role_guards_on_admin_endpoints(client: TestClient, db_session: Session) -> None:

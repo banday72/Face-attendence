@@ -12,6 +12,20 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 DEFAULT_JWT_SECRET = "dev-only-jwt-secret-change-this-before-production"
 DEFAULT_FACE_ENCRYPTION_KEY = "dev-only-face-encryption-key-change-this"
 DEV_SECRET_MIN_LENGTH = 32
+DEMO_ACCOUNT_EMAILS = frozenset({
+    "admin@university.edu",
+    "professor@university.edu",
+    "professor2@university.edu",
+    "student@university.edu",
+    "student2@university.edu",
+    "student3@university.edu",
+    "student4@university.edu",
+    "student5@university.edu",
+})
+
+
+def is_demo_account_email(email: str) -> bool:
+    return email.strip().lower() in DEMO_ACCOUNT_EMAILS
 
 
 class Settings(BaseSettings):
@@ -174,6 +188,10 @@ class Settings(BaseSettings):
     @property
     def is_testing(self) -> bool:
         return self.environment == "test"
+
+    @property
+    def demo_accounts_allowed(self) -> bool:
+        return self.environment in {"development", "test"}
 
 
 @lru_cache(maxsize=1)

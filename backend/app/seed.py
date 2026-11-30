@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from datetime import time
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
+from app.core.config import DEMO_ACCOUNT_EMAILS, is_demo_account_email, settings
 from app.core.security import hash_password
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
@@ -16,6 +16,7 @@ from app.models import (
     Department,
     Enrollment,
     Professor,
+    RefreshToken,
     Schedule,
     Student,
     User,
@@ -28,6 +29,33 @@ def ensure_seed_allowed() -> None:
         raise RuntimeError("Seeding is disabled outside development unless FORCE_SEED=1 is set")
 
 
+def disable_demo_accounts(db: Session | None = None) -> int:
+    if settings.demo_accounts_allowed:
+        return 0
+    owns_session = db is None
+    session = db or SessionLocal()
+    try:
+        users = session.scalars(select(User).where(User.email.in_(DEMO_ACCOUNT_EMAILS))).all()
+        if not users:
+            return 0
+        user_ids = [user.id for user in users]
+        now = utcnow()
+        for user in users:
+            user.is_active = False
+            user.updated_at = now
+        session.execute(
+            update(RefreshToken)
+            .where(RefreshToken.user_id.in_(user_ids), RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        if owns_session:
+            session.commit()
+        return len(users)
+    finally:
+        if owns_session:
+            session.close()
+
+
 def _get_or_create_user(
     db: Session,
     *,
@@ -38,6 +66,9 @@ def _get_or_create_user(
 ) -> User:
     user = db.scalar(select(User).where(User.email == email))
     if user:
+        if not settings.demo_accounts_allowed and is_demo_account_email(email):
+            user.is_active = False
+            user.updated_at = utcnow()
         return user
     user = User(
         id=new_uuid(),
@@ -45,7 +76,7 @@ def _get_or_create_user(
         hashed_password=hash_password(password),
         full_name=full_name,
         role=role,
-        is_active=True,
+        is_active=settings.demo_accounts_allowed or not is_demo_account_email(email),
         created_at=utcnow(),
         updated_at=utcnow(),
     )

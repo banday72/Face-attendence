@@ -402,8 +402,15 @@ def update_timetable_schedule(
     if not current:
         raise AppError(404, "not_found", "Schedule group not found")
     base = current[0]
+    fields = payload.model_fields_set
+    class_id: str | None = base.class_id
+    if "class_id" in fields:
+        class_id = payload.class_id
+    elif "course_id" in fields and payload.course_id is not None:
+        class_id = None
     merged = TimetableScheduleCreate(
-        class_id=base.class_id,
+        class_id=class_id,
+        section=payload.section if "section" in fields else base.class_.section,
         department_id=payload.department_id if payload.department_id is not None else base.department_id,
         semester_id=payload.semester_id if payload.semester_id is not None else base.semester_id,
         course_id=payload.course_id if payload.course_id is not None else base.course_id,
@@ -432,12 +439,13 @@ def update_timetable_schedule(
     )
     class_ = _resolve_class(db, merged)
     rules = _build_rules(db, merged, class_)
-    for rule in rules:
-        rule.schedule_group_id = group_id
-    conflicts = _validate_rules(db, rules)
-    _raise_conflicts(conflicts)
     before = [class_service.schedule_to_out(db, item).model_dump(mode="json") for item in current]
     db.execute(delete(Schedule).where(Schedule.schedule_group_id == group_id))
+    db.flush()
+    conflicts = _validate_rules(db, rules)
+    _raise_conflicts(conflicts)
+    for rule in rules:
+        rule.schedule_group_id = group_id
     db.add_all(rules)
     db.flush()
     write_audit_log(

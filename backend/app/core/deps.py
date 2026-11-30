@@ -9,7 +9,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
+from app.core.config import is_demo_account_email, settings
 from app.core.errors import AppError
 from app.core.security import decode_access_token
 from app.db.session import get_db
@@ -43,6 +43,8 @@ def get_current_user(db: Session = Depends(get_db), token: str | None = Depends(
     user = db.get(User, str(payload["sub"]))
     if user is None or not user.is_active:
         raise AppError(401, "unauthenticated", "User account is inactive or no longer exists")
+    if not settings.demo_accounts_allowed and is_demo_account_email(user.email):
+        raise AppError(401, "unauthenticated", "Demo accounts are disabled in this environment")
     return user
 
 

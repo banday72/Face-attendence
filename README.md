@@ -108,7 +108,7 @@ Camera and geolocation APIs require HTTPS or `localhost`.
 
 ## Development accounts
 
-Seeding is development-only. It does not create fake attendance records or face embeddings.
+Seeding is development-only. It does not create fake attendance records or face embeddings. These demo accounts are deactivated and rejected outside `development`/`test`, including staging and production.
 
 | Role | Email | Password |
 |---|---|---|

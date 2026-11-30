@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.audit import write_audit_log
-from app.core.config import settings
+from app.core.config import is_demo_account_email, settings
 from app.core.deps import (
     DB_Dependency,
     get_current_user,
@@ -358,7 +358,10 @@ def register_with_invite(
 @router.post("/login", response_model=AuthOut)
 @login_limit
 def login(payload: LoginIn, request: Request, response: Response, db: DB_Dependency) -> AuthOut:
-    user = db.scalar(select(User).where(User.email == payload.email.lower()))
+    email = payload.email.lower()
+    if not settings.demo_accounts_allowed and is_demo_account_email(email):
+        raise AppError(403, "forbidden", "Demo accounts are disabled in this environment")
+    user = db.scalar(select(User).where(User.email == email))
     if user is None or not verify_password(payload.password, user.hashed_password):
         raise AppError(401, "unauthenticated", "Invalid email or password")
     if not user.is_active:
@@ -393,6 +396,15 @@ def refresh(request: Request, response: Response, db: DB_Dependency) -> AuthOut:
     user = db.get(User, stored.user_id)
     if user is None or not user.is_active:
         raise AppError(401, "unauthenticated", "User account is inactive")
+    if not settings.demo_accounts_allowed and is_demo_account_email(user.email):
+        db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        db.commit()
+        response.delete_cookie(key=REFRESH_COOKIE, path="/api/v1/auth")
+        raise AppError(401, "unauthenticated", "Demo accounts are disabled in this environment")
 
     revoked_result = cast(Any, db.execute(
         update(RefreshToken)

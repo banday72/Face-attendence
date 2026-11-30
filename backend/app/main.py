@@ -47,6 +47,7 @@ try:
     )
     from app.core.rate_limit import limiter, rate_limit_exception_handler
     from app.db.session import SessionLocal, engine
+    from app.seed import disable_demo_accounts
     from app.services import report_feature_service
     from app.services.face_service import purge_expired_embeddings
 except Exception:
@@ -111,6 +112,7 @@ def _vercel_proxy_handler(event: dict[str, Any], _context: Any) -> dict[str, Any
                 "body": json.dumps({"detail": "Application startup failed"}),
             }
         _ensure_database_ready()
+        disable_demo_accounts()
         return _vercel_proxy_handler_impl(event)
     except Exception:
         logger.exception("Vercel handler failed")
@@ -240,9 +242,16 @@ if _startup_error is None:
           except Exception:
               _migration_error = traceback.format_exc()
               logger.exception("Startup migration failed")
+          try:
+              disabled = disable_demo_accounts()
+              if disabled:
+                  logger.info("Disabled %d public demo accounts", disabled)
+          except Exception:
+              logger.exception("Failed to disable demo accounts")
           if settings.face_retention_days > 0:
               retention_task = asyncio.create_task(face_retention_task())
           scheduled_export_runner = asyncio.create_task(scheduled_export_task())
+
       yield
       for task in (retention_task, scheduled_export_runner):
           if task is not None:

@@ -63,6 +63,8 @@ class TimetableScheduleCreate(StrictModel):
 
 
 class TimetableScheduleUpdate(StrictModel):
+    class_id: str | None = None
+    section: str | None = Field(default=None, max_length=30)
     department_id: str | None = None
     semester_id: str | None = None
     course_id: str | None = None

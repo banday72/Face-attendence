@@ -110,6 +110,57 @@ def test_weekly_schedule_creates_group_and_timetable_entries(
     assert client.get("/api/v1/admin/timetable", headers=headers).json()["total"] == 0
 
 
+def test_weekly_schedule_update_accepts_frontend_payload(
+    client: TestClient, db_session: Session
+) -> None:
+    data = create_academic_data(db_session)
+    headers = _admin(client, db_session)
+    semester_id = _semester(
+        client, headers, date.today() - timedelta(days=30), date.today() + timedelta(days=60)
+    )
+    start_date = (date.today() - timedelta(days=date.today().weekday())).isoformat()
+    created = _schedule(
+        client,
+        headers,
+        data,
+        semester_id=semester_id,
+        start_date=start_date,
+    )
+    assert created.status_code == 201, created.text
+    group_id = created.json()["group_id"]
+
+    updated = client.patch(
+        f"/api/v1/admin/timetable/schedules/{group_id}",
+        headers=headers,
+        json={
+            "class_id": data["class"].id,
+            "course_id": data["course"].id,
+            "department_id": data["department"].id,
+            "semester_id": semester_id,
+            "professor_id": data["professor"].id,
+            "classroom_id": data["classroom"].id,
+            "section": None,
+            "days_of_week": [0, 2],
+            "start_time": "11:00:00",
+            "end_time": "12:00:00",
+            "class_type": "Lecture",
+            "notes": "Updated lecture",
+            "recurrence_type": "weekly",
+            "start_date": start_date,
+            "end_date": None,
+            "custom_dates": [],
+            "holiday_dates": [],
+            "exclude_holidays": True,
+            "monthly_mode": "date",
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    body = updated.json()
+    assert len(body["items"]) == 2
+    assert all(item["start_time"] == "11:00:00" for item in body["items"])
+    assert all(item["notes"] == "Updated lecture" for item in body["items"])
+
+
 def test_recurrence_types_generate_expected_dates(
     client: TestClient, db_session: Session
 ) -> None:
