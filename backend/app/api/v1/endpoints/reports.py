@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.api.v1.endpoints._helpers import pagination, report_filters
 from app.core.audit import write_audit_log
@@ -366,7 +366,9 @@ def list_scheduled_exports_runs(
     user: User = Depends(require_professor_or_admin),
 ) -> Page[ScheduledExportRunOut]:
     params = pagination(page, page_size)
-    query = select(ScheduledExportRun).where(ScheduledExportRun.user_id == user.id)
+    query = select(ScheduledExportRun).options(defer(ScheduledExportRun.content)).where(
+        ScheduledExportRun.user_id == user.id
+    )
     if schedule_id:
         query = query.where(ScheduledExportRun.schedule_id == schedule_id)
     result = paginate(db, query.order_by(ScheduledExportRun.created_at.desc()), params)

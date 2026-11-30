@@ -49,6 +49,7 @@ export function Topbar({
   const [mounted, setMounted] = useState(false);
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
   const breadcrumbs = breadcrumbsForPath(pathname);
   const results = navItemsForRole(user.role as Role)
@@ -73,9 +74,12 @@ export function Topbar({
   }, []);
 
   useEffect(() => {
-    const timer = window.setInterval(() => reloadAlerts(), 60_000);
+    if (!alertsOpen) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") reloadAlerts();
+    }, 60_000);
     return () => window.clearInterval(timer);
-  }, [reloadAlerts]);
+  }, [alertsOpen, reloadAlerts]);
 
   return (
     <header className="sticky top-0 z-30 flex h-[72px] items-center gap-3 border-b border-border bg-card px-4 sm:px-6">
@@ -165,7 +169,13 @@ export function Topbar({
         {mounted && resolvedTheme === "dark" ? <Sun /> : <Moon />}
       </Button>
 
-      <DropdownMenu>
+      <DropdownMenu
+        open={alertsOpen}
+        onOpenChange={(open) => {
+          setAlertsOpen(open);
+          if (open) reloadAlerts();
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"

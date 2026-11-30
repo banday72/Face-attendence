@@ -307,10 +307,8 @@ export const api = {
     } = {},
   ): Promise<T[]> {
     const { pageSize = 100, maxPages = 100, query, ...requestOptions } = options;
-    const items: T[] = [];
-
-    for (let page = 1; page <= maxPages; page += 1) {
-      const result = normalizePaginated(
+    const fetchPage = async (page: number) =>
+      normalizePaginated(
         await apiRequest<unknown>(path, {
           ...requestOptions,
           method: "GET",
@@ -318,15 +316,30 @@ export const api = {
         }),
         mapper,
       );
-      items.push(...result.items);
-      if (
-        !result.items.length ||
-        result.items.length < pageSize ||
-        page >= result.pages ||
-        items.length >= result.total
-      ) {
-        break;
-      }
+
+    const first = await fetchPage(1);
+    if (
+      !first.items.length ||
+      first.items.length < pageSize ||
+      first.pages <= 1 ||
+      maxPages <= 1 ||
+      first.items.length >= first.total
+    ) {
+      return first.items;
+    }
+
+    const items: T[] = [...first.items];
+    const remainingPages = Math.min(first.pages, maxPages) - 1;
+    const batchSize = 4;
+
+    for (let start = 2; start <= remainingPages + 1; start += batchSize) {
+      const pageNumbers = Array.from(
+        { length: Math.min(batchSize, remainingPages + 1 - start) },
+        (_, index) => start + index,
+      );
+      const results = await Promise.all(pageNumbers.map(fetchPage));
+      for (const result of results) items.push(...result.items);
+      if (items.length >= first.total) break;
     }
 
     return items;

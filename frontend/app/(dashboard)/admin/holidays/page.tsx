@@ -81,6 +81,11 @@ export default function AdminHolidaysPage() {
     );
   }, [items, search]);
 
+  const sorted = useMemo(
+    () => [...filtered].sort((a, b) => a.holiday_date.localeCompare(b.holiday_date)),
+    [filtered],
+  );
+
   const setField = <K extends keyof HolidayForm>(key: K, value: HolidayForm[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
@@ -207,10 +212,7 @@ export default function AdminHolidaysPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered
-                    .slice()
-                    .sort((a, b) => a.holiday_date.localeCompare(b.holiday_date))
-                    .map((item) => (
+                  {sorted.map((item) => (
                       <TableRow key={item.id}>
                         <TableCell className="whitespace-nowrap font-medium">
                           {formatDate(item.holiday_date, "EEE, MMM d, yyyy")}

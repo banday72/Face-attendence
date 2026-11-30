@@ -112,7 +112,6 @@ def _vercel_proxy_handler(event: dict[str, Any], _context: Any) -> dict[str, Any
                 "body": json.dumps({"detail": "Application startup failed"}),
             }
         _ensure_database_ready()
-        disable_demo_accounts()
         return _vercel_proxy_handler_impl(event)
     except Exception:
         logger.exception("Vercel handler failed")
@@ -205,13 +204,25 @@ if _startup_error is None:
       ensure_database_ready()
 
 
+  def _purge_expired_face_embeddings() -> int:
+      with SessionLocal() as db:
+          deleted = purge_expired_embeddings(db, settings.face_retention_days)
+          db.commit()
+      return deleted
+
+
+  def _run_due_scheduled_exports() -> int:
+      with SessionLocal() as db:
+          processed = report_feature_service.run_due_scheduled_exports(db)
+          db.commit()
+      return processed
+
+
   async def face_retention_task() -> None:
       while True:
           await asyncio.sleep(24 * 60 * 60)
           try:
-              with SessionLocal() as db:
-                  deleted = purge_expired_embeddings(db, settings.face_retention_days)
-                  db.commit()
+              deleted = await asyncio.to_thread(_purge_expired_face_embeddings)
               if deleted:
                   logger.info("Purged %d expired face embeddings", deleted)
           except Exception:
@@ -222,9 +233,7 @@ if _startup_error is None:
       while True:
           await asyncio.sleep(60)
           try:
-              with SessionLocal() as db:
-                  processed = report_feature_service.run_due_scheduled_exports(db)
-                  db.commit()
+              processed = await asyncio.to_thread(_run_due_scheduled_exports)
               if processed:
                   logger.info("Processed %d due scheduled exports", processed)
           except Exception:

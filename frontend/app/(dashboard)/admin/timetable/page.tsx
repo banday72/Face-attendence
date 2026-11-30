@@ -264,7 +264,7 @@ export default function AdminTimetablePage() {
         .then((items) => items.map(normalizeTimetableConflict)),
     [],
   );
-  const conflictResource = useResource(conflictsLoader);
+  const conflictResource = useResource(conflictsLoader, showConflicts);
 
   const optionsLoader = useCallback(async () => {
     const [departments, semesters, faculty, subjects, classrooms, classes] = await Promise.all([
@@ -369,6 +369,34 @@ export default function AdminTimetablePage() {
     });
     return Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b));
   }, [filteredEntries]);
+
+  const entriesByDate = useMemo(() => {
+    const groups = new Map<string, TimetableEntry[]>();
+    filteredEntries.forEach((item) => {
+      const list = groups.get(item.date) ?? [];
+      list.push(item);
+      groups.set(item.date, list);
+    });
+    groups.forEach((items) => items.sort((a, b) => a.start_time.localeCompare(b.start_time)));
+    return groups;
+  }, [filteredEntries]);
+
+  const sortedMonthGroups = useMemo(
+    () =>
+      groupedByDate.map(([date, items]) => [
+        date,
+        [...items].sort((a, b) => a.start_time.localeCompare(b.start_time)),
+      ] as const),
+    [groupedByDate],
+  );
+
+  const sortedListEntries = useMemo(
+    () =>
+      [...filteredEntries].sort((a, b) =>
+        a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time),
+      ),
+    [filteredEntries],
+  );
 
   const setField = <K extends keyof ScheduleForm>(key: K, value: ScheduleForm[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
@@ -563,7 +591,8 @@ export default function AdminTimetablePage() {
               variant={showConflicts ? "secondary" : "outline"}
               onClick={() => setShowConflicts((current) => !current)}
             >
-              <AlertTriangle /> Conflicts ({conflictResource.data?.length ?? 0})
+              <AlertTriangle /> Conflicts (
+              {summary.data?.conflicts ?? conflictResource.data?.length ?? 0})
             </Button>
             <Button onClick={openCreate}>
               <Plus /> New schedule
@@ -759,9 +788,7 @@ export default function AdminTimetablePage() {
                 <div className="grid gap-3 overflow-x-auto p-4 md:grid-cols-7">
                   {DAY_FULL.map((day, index) => {
                     const date = shiftDate(anchor, index - new Date(`${anchor}T00:00:00`).getDay() + (new Date(`${anchor}T00:00:00`).getDay() === 0 ? -6 : 1));
-                    const items = filteredEntries
-                      .filter((entry) => entry.date === date)
-                      .sort((a, b) => a.start_time.localeCompare(b.start_time));
+                    const items = entriesByDate.get(date) ?? [];
                     return (
                       <div key={day} className="min-w-44 space-y-2">
                         <div className="flex items-center justify-between">
@@ -784,13 +811,11 @@ export default function AdminTimetablePage() {
             if (view === "month") {
               return (
                 <div className="space-y-4 p-4">
-                  {groupedByDate.map(([date, items]) => (
+                  {sortedMonthGroups.map(([date, items]) => (
                     <div key={date} className="space-y-2">
                       <p className="text-sm font-semibold">{formatDate(date, "EEEE, MMMM d")}</p>
                       <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
-                        {items
-                          .sort((a, b) => a.start_time.localeCompare(b.start_time))
-                          .map(renderEntryCard)}
+                        {items.map(renderEntryCard)}
                       </div>
                     </div>
                   ))}
@@ -811,12 +836,7 @@ export default function AdminTimetablePage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredEntries
-                      .slice()
-                      .sort((a, b) =>
-                        a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time),
-                      )
-                      .map((entry) => (
+                    {sortedListEntries.map((entry) => (
                         <TableRow
                           key={entry.id}
                           className="cursor-pointer"
