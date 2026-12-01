@@ -90,7 +90,7 @@ export default function AdminClassroomsPage() {
       }),
     [debouncedSearch, page],
   );
-  const resource = useResource(loader);
+  const resource = useResource(loader, true, JSON.stringify([page, debouncedSearch]));
 
   const setField = <K extends keyof ClassroomForm>(key: K, value: ClassroomForm[K]) =>
     setForm((current) => ({ ...current, [key]: value }));

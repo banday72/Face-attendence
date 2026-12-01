@@ -122,7 +122,7 @@ export default function ClassesPage() {
       }),
     [debouncedSearch, page, semesterFilter],
   );
-  const resource = useResource(loader);
+  const resource = useResource(loader, true, JSON.stringify([page, debouncedSearch, semesterFilter]));
 
   const optionsLoader = useCallback(async () => {
     const [courses, professors, departments, semesters] = await Promise.all([
@@ -153,7 +153,7 @@ export default function ClassesPage() {
         ),
     [enrollmentClass?.id],
   );
-  const roster = useResource(rosterLoader, Boolean(enrollmentClass));
+  const roster = useResource(rosterLoader, Boolean(enrollmentClass), enrollmentClass?.id);
 
   const enrolledStudentIds = new Set(
     (roster.data?.items ?? [])

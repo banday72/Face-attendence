@@ -241,7 +241,11 @@ export default function AdminTimetablePage() {
     });
     return { items, total: items.length, page: 1, page_size: items.length || 100, pages: 1 };
   }, [anchor, classType, classroomId, courseId, departmentId, professorId, semesterId, view]);
-  const timetable = useResource(timetableLoader);
+  const timetable = useResource(
+    timetableLoader,
+    true,
+    JSON.stringify([view, anchor, departmentId, semesterId, professorId, courseId, classroomId, classType]),
+  );
 
   const summaryLoader = useCallback(
     () => api.get<unknown>("/admin/timetable/summary").then(normalizeTimetableSummary),

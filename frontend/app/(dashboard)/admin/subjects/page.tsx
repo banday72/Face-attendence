@@ -94,7 +94,7 @@ export default function AdminSubjectsPage() {
       }),
     [debouncedSearch, page],
   );
-  const resource = useResource(loader);
+  const resource = useResource(loader, true, JSON.stringify([page, debouncedSearch]));
 
   const optionsLoader = useCallback(async () => {
     const [departments, semesters, faculty] = await Promise.all([

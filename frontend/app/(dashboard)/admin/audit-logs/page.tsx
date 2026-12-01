@@ -63,7 +63,7 @@ export default function AuditLogsPage() {
       }),
     [action, debouncedSearch, fromDate, page, toDate],
   );
-  const resource = useResource(loader);
+  const resource = useResource(loader, true, JSON.stringify([page, debouncedSearch, action, fromDate, toDate]));
 
   return (
     <div className="space-y-6">

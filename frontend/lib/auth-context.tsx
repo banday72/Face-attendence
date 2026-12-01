@@ -79,10 +79,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearSession]);
 
   useEffect(() => {
-    const redirect = () => router.replace("/admin/change-password");
+    const redirect = () => {
+      if (pathname === "/admin/change-password") return;
+      router.replace("/admin/change-password");
+    };
     window.addEventListener("auth:password-change-required", redirect);
     return () => window.removeEventListener("auth:password-change-required", redirect);
-  }, [router]);
+  }, [pathname, router]);
 
   const acceptAuth = useCallback((payload: unknown): User => {
     const envelope = isRecord(payload) ? payload : {};

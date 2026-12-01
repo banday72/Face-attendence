@@ -81,7 +81,7 @@ export default function StudentCorrectionRequestsPage() {
       }),
     [fromDate, page, status, toDate],
   );
-  const resource = useResource(loader);
+  const resource = useResource(loader, true, JSON.stringify([page, status, fromDate, toDate]));
 
   const handleWithdraw = async () => {
     if (!withdrawing) return;

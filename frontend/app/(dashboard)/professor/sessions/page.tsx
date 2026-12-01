@@ -129,7 +129,7 @@ function SessionsContent() {
       }),
     [classFilter, page, statusFilter],
   );
-  const resource = useResource(loader);
+  const resource = useResource(loader, true, JSON.stringify([page, classFilter, statusFilter]));
 
   const optionsLoader = useCallback(async () => {
     const [classes, classrooms] = await Promise.all([

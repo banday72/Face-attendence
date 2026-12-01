@@ -104,14 +104,14 @@ export default function SessionMonitorPage() {
       roster: normalizePaginated(rosterPayload, normalizeRosterRecord),
     };
   }, [page, sessionId]);
-  const monitor = useResource(loader);
+  const monitor = useResource(loader, true, JSON.stringify([sessionId, page]));
   const { reload } = monitor;
 
   const missingLoader = useCallback(async (): Promise<MissingStudent[]> => {
     const payload = await api.get<unknown>(`/sessions/${sessionId}/attendance/missing`);
     return normalizePaginated(payload, normalizeMissingStudent).items;
   }, [sessionId]);
-  const missing = useResource(missingLoader);
+  const missing = useResource(missingLoader, true, sessionId);
   const { reload: reloadMissing } = missing;
 
   const readStoredQr = useCallback((id: string): QrPayload | null => {

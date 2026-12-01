@@ -225,8 +225,8 @@ export function ScheduledExports({ scope, currentFilters }: ScheduledExportsProp
   );
 
   const schedules = useResource(schedulesLoader);
-  const options = useResource(optionsLoader);
-  const runs = useResource(runsLoader, Boolean(selectedScheduleId));
+  const options = useResource(optionsLoader, true, scope);
+  const runs = useResource(runsLoader, Boolean(selectedScheduleId), JSON.stringify([selectedScheduleId, runsPage]));
 
   const scheduleList = useMemo(() => schedules.data ?? [], [schedules.data]);
 

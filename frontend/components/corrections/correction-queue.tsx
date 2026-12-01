@@ -114,7 +114,7 @@ export function CorrectionQueue({ scope }: CorrectionQueueProps) {
       ),
     [classId, fromDate, page, status, toDate],
   );
-  const requests = useResource(requestsLoader);
+  const requests = useResource(requestsLoader, true, JSON.stringify([page, status, fromDate, toDate, classId]));
 
   const classesLoader = useCallback(
     () =>
@@ -124,7 +124,7 @@ export function CorrectionQueue({ scope }: CorrectionQueueProps) {
       ),
     [scope],
   );
-  const classes = useResource(classesLoader);
+  const classes = useResource(classesLoader, true, scope);
 
   const openReview = (request: CorrectionRequest) => {
     setReviewing(request);

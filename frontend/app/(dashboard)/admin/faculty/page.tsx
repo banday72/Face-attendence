@@ -38,7 +38,7 @@ export default function FacultyPage() {
       }),
     [debouncedSearch, page],
   );
-  const resource = useResource(loader);
+  const resource = useResource(loader, true, JSON.stringify([page, debouncedSearch]));
 
   return (
     <div className="space-y-6">

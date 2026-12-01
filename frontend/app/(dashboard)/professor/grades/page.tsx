@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Save } from "lucide-react";
 import { toast } from "sonner";
 
@@ -27,6 +27,8 @@ export default function ProfessorGradesPage() {
   const [classId, setClassId] = useState("");
   const [draft, setDraft] = useState<Gradebook | null>(null);
   const [saving, setSaving] = useState(false);
+  const lastSyncedRef = useRef<Gradebook | null>(null);
+  const dirtyRef = useRef(false);
 
   const classes = useResource(
     useCallback(() => api.getAll("/professor/classes", normalizeClass), []),
@@ -38,11 +40,16 @@ export default function ProfessorGradesPage() {
       return normalizeGradebook(await api.get<unknown>(`/professor/classes/${classId}/grades`));
     }, [classId]),
     Boolean(classId),
+    classId,
   );
 
   useEffect(() => {
-    if (gradebook.data) setDraft(gradebook.data);
-  }, [gradebook.data]);
+    const next = gradebook.data;
+    if (!next || next.class_id !== classId || lastSyncedRef.current === next) return;
+    lastSyncedRef.current = next;
+    if (dirtyRef.current) return;
+    setDraft(next);
+  }, [classId, gradebook.data]);
 
   const data = draft?.class_id === classId ? draft : gradebook.data;
 
@@ -65,6 +72,7 @@ export default function ProfessorGradesPage() {
         percentage: totalMax ? Math.round((obtained / totalMax) * 10000) / 100 : 0,
       };
     });
+    dirtyRef.current = true;
     setDraft({ ...data, rows: nextRows });
   };
 
@@ -83,6 +91,7 @@ export default function ProfessorGradesPage() {
       };
       const result = normalizeGradebook(await api.put<unknown>(`/professor/classes/${classId}/grades`, payload));
       setDraft(result);
+      dirtyRef.current = false;
       toast.success("Grades saved");
     } catch (error) {
       toast.error(errorMessage(error));
@@ -98,7 +107,7 @@ export default function ProfessorGradesPage() {
         description="Enter quiz, assignment, project, midterm, and final marks for enrolled students."
         actions={
           <div className="flex gap-2">
-            <Select value={classId || "__none__"} onValueChange={(value) => { setClassId(value === "__none__" ? "" : value); setDraft(null); }}>
+            <Select value={classId || "__none__"} onValueChange={(value) => { setClassId(value === "__none__" ? "" : value); setDraft(null); dirtyRef.current = false; }}>
               <SelectTrigger className="w-[320px]"><SelectValue placeholder="Select class" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="__none__">Select class</SelectItem>

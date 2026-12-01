@@ -186,9 +186,9 @@ export function ReportViewer({ scope }: ReportViewerProps) {
     return { departments, courses, classes };
   }, [scope]);
 
-  const summary = useResource(summaryLoader);
-  const records = useResource(recordsLoader);
-  const options = useResource(optionsLoader);
+  const summary = useResource(summaryLoader, true, JSON.stringify(query));
+  const records = useResource(recordsLoader, true, JSON.stringify({ ...query, page: filters.page }));
+  const options = useResource(optionsLoader, true, scope);
 
   const handleExport = async (format: "xlsx" | "pdf") => {
     setExporting(format);

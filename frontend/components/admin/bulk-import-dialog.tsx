@@ -488,7 +488,7 @@ export function BulkImportHistory() {
       }),
     [page],
   );
-  const resource = useResource(loader);
+  const resource = useResource(loader, true, page);
 
   const handleDownloadErrors = async (upload: BulkImportUpload) => {
     setDownloadingId(upload.id);

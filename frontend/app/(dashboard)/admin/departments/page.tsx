@@ -65,7 +65,7 @@ export default function DepartmentsPage() {
       }),
     [debouncedSearch, page],
   );
-  const resource = useResource(loader);
+  const resource = useResource(loader, true, JSON.stringify([page, debouncedSearch]));
 
   const openCreate = () => {
     setEditing(null);

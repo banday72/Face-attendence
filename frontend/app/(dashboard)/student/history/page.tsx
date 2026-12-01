@@ -81,7 +81,7 @@ export default function StudentHistoryPage() {
         .then(normalizeAttendanceSummary),
     [courseId, debouncedSearch, fromDate, page, status, toDate],
   );
-  const resource = useResource(loader);
+  const resource = useResource(loader, true, JSON.stringify([page, courseId, status, fromDate, toDate, debouncedSearch]));
 
   return (
     <div className="space-y-6">

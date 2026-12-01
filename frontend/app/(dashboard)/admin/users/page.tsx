@@ -149,7 +149,7 @@ export default function UsersPage() {
       }),
     [debouncedSearch, page, roleFilter, semesterFilter],
   );
-  const resource = useResource(loader);
+  const resource = useResource(loader, true, JSON.stringify([page, debouncedSearch, roleFilter, semesterFilter]));
   const departmentsLoader = useCallback(
     () => api.get<unknown>("/departments").then((payload) => normalizePaginated(payload, normalizeDepartment).items),
     [],
@@ -170,7 +170,7 @@ export default function UsersPage() {
       }).then((payload) => payload.items),
     [form.semester_id],
   );
-  const classes = useResource<ClassItem[]>(classesLoader, dialogOpen && form.role === "student");
+  const classes = useResource<ClassItem[]>(classesLoader, dialogOpen && form.role === "student", form.semester_id);
 
   const openCreate = (role: Role = "student") => {
     setEditing(null);

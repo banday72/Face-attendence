@@ -11,7 +11,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const { status, user } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
-  const requiredRole = requiredRoleForPath(pathname);
+  const changePasswordPath = pathname === "/admin/change-password";
+  const requiredRole = changePasswordPath ? null : requiredRoleForPath(pathname);
 
   useEffect(() => {
     if (status === "unauthenticated") {

@@ -51,8 +51,8 @@ export default function AdminChangePasswordPage() {
     <div className="mx-auto max-w-2xl space-y-6">
       <PageHeader
         eyebrow="Account security"
-        title="Change admin password"
-        description="Replace the current password and revoke all active sessions."
+        title="Change password"
+        description="Replace your temporary password and sign in again."
       />
 
       <Card>

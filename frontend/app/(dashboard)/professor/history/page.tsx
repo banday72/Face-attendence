@@ -56,7 +56,7 @@ export default function ProfessorHistoryPage() {
       }),
     [classId, debouncedSearch, fromDate, page, status, toDate],
   );
-  const resource = useResource(loader);
+  const resource = useResource(loader, true, JSON.stringify([page, debouncedSearch, status, classId, fromDate, toDate]));
   const classesLoader = useCallback(() => api.getAll("/professor/classes", normalizeClass), []);
   const classes = useResource(classesLoader);
 
