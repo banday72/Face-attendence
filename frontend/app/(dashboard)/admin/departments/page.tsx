@@ -1,9 +1,10 @@
 "use client";
 
 import { Building2, Plus, RefreshCw, Search } from "lucide-react";
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { SemesterFormDialog } from "@/components/admin/semester-form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { PageHeader } from "@/components/common/page-header";
 import { QueryState } from "@/components/common/query-state";
@@ -33,8 +34,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { useDebouncedValue, useResource } from "@/lib/hooks";
-import { normalizeDepartment } from "@/lib/normalize";
-import type { Department } from "@/lib/types";
+import { normalizeDepartment, normalizeSemester } from "@/lib/normalize";
+import type { Department, Semester } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 
 interface DepartmentForm {
@@ -57,6 +58,9 @@ export default function DepartmentsPage() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<Department | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [semesterDialogOpen, setSemesterDialogOpen] = useState(false);
+  const [editingSemester, setEditingSemester] = useState<Semester | null>(null);
+  const [semesterDepartmentId, setSemesterDepartmentId] = useState("");
 
   const loader = useCallback(
     () =>
@@ -66,6 +70,29 @@ export default function DepartmentsPage() {
     [debouncedSearch, page],
   );
   const resource = useResource(loader, true, JSON.stringify([page, debouncedSearch]));
+
+  const departmentIdsKey = (resource.data?.items ?? []).map((item) => item.id).join(",");
+  const semestersLoader = useCallback(async () => {
+    const ids = departmentIdsKey ? departmentIdsKey.split(",") : [];
+    if (!ids.length) return [] as Semester[];
+    const pages = await Promise.all(
+      ids.map((id) =>
+        api.getPaginated<Semester>("/admin/semesters", normalizeSemester, {
+          query: { department_id: id, page_size: 100 },
+        }),
+      ),
+    );
+    return pages.flatMap((result) => result.items);
+  }, [departmentIdsKey]);
+  const semesters = useResource(semestersLoader, Boolean(departmentIdsKey), departmentIdsKey);
+  const semestersByDepartment = useMemo(() => {
+    const grouped = new Map<string, Semester[]>();
+    for (const semester of semesters.data ?? []) {
+      if (!semester.department_id) continue;
+      grouped.set(semester.department_id, [...(grouped.get(semester.department_id) ?? []), semester]);
+    }
+    return grouped;
+  }, [semesters.data]);
 
   const openCreate = () => {
     setEditing(null);
@@ -85,6 +112,18 @@ export default function DepartmentsPage() {
     setFormError(null);
     setFieldErrors({});
     setDialogOpen(true);
+  };
+
+  const openSemesterCreate = (department: Department) => {
+    setEditingSemester(null);
+    setSemesterDepartmentId(department.id);
+    setSemesterDialogOpen(true);
+  };
+
+  const openSemesterEdit = (semester: Semester) => {
+    setEditingSemester(semester);
+    setSemesterDepartmentId(semester.department_id ?? "");
+    setSemesterDialogOpen(true);
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -140,7 +179,7 @@ export default function DepartmentsPage() {
       <PageHeader
         eyebrow="Management"
         title="Departments"
-        description="Create and maintain the academic departments in your institution."
+        description="Create departments and manage each department's semesters from the same place."
         actions={
           <>
             <Button variant="outline" onClick={resource.reload}>
@@ -177,7 +216,7 @@ export default function DepartmentsPage() {
           error={resource.error}
           data={resource.data}
           onRetry={resource.reload}
-          skeleton={<TableSkeleton columns={5} />}
+          skeleton={<TableSkeleton columns={6} />}
           emptyTitle="No departments found"
           emptyDescription="Create your first department to organize courses and users."
         >
@@ -194,6 +233,7 @@ export default function DepartmentsPage() {
                       <TableHead>Name</TableHead>
                       <TableHead>Code</TableHead>
                       <TableHead>Description</TableHead>
+                      <TableHead>Semesters</TableHead>
                       <TableHead>Created</TableHead>
                       <TableHead className="w-12" />
                     </TableRow>
@@ -212,6 +252,25 @@ export default function DepartmentsPage() {
                         <TableCell>{department.code || "—"}</TableCell>
                         <TableCell className="max-w-[280px] truncate text-muted-foreground">
                           {department.description || "—"}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex max-w-[320px] flex-wrap items-center gap-1">
+                            {(semestersByDepartment.get(department.id) ?? []).map((semester) => (
+                              <button
+                                key={semester.id}
+                                type="button"
+                                onClick={() => openSemesterEdit(semester)}
+                                className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted"
+                                title={`${semester.name} · ${semester.academic_year}`}
+                              >
+                                {semester.code || semester.name}
+                                {semester.is_current ? " · current" : semester.is_active ? " · active" : ""}
+                              </button>
+                            ))}
+                            <Button type="button" variant="ghost" size="sm" onClick={() => openSemesterCreate(department)}>
+                              <Plus className="size-3" /> Add semester
+                            </Button>
+                          </div>
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground">
                           {formatDate(department.created_at)}
@@ -289,6 +348,15 @@ export default function DepartmentsPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <SemesterFormDialog
+        open={semesterDialogOpen}
+        onOpenChange={setSemesterDialogOpen}
+        editing={editingSemester}
+        defaultDepartmentId={semesterDepartmentId}
+        departments={resource.data?.items ?? []}
+        onSaved={semesters.reload}
+      />
 
       <ConfirmDialog
         open={Boolean(deleting)}

@@ -238,9 +238,18 @@ def _semester_out(db: Session, semester: Semester) -> SemesterOut:
         id=semester.id,
         name=semester.name,
         code=semester.code,
+        number=semester.number,
         academic_year=semester.academic_year,
+        session=semester.session,
+        department_id=semester.department_id,
+        department_name=_department_name(db, semester.department_id) if semester.department_id else None,
+        program=semester.program,
         start_date=semester.start_date,
         end_date=semester.end_date,
+        registration_start=semester.registration_start,
+        registration_end=semester.registration_end,
+        exam_start=semester.exam_start,
+        exam_end=semester.exam_end,
         is_active=semester.is_active,
         class_count=class_count,
         student_count=student_count,
@@ -519,6 +528,7 @@ def list_semesters(
     page_size: int = Query(20, ge=1, le=100),
     search: str | None = Query(None, max_length=100),
     is_active: bool | None = None,
+    department_id: str | None = None,
     sort_by: Literal["name", "code", "academic_year", "start_date", "created_at"] = "academic_year",
     sort_order: Literal["asc", "desc"] = "desc",
 ) -> Page[SemesterOut]:
@@ -535,6 +545,8 @@ def list_semesters(
         )
     if is_active is not None:
         query = query.where(Semester.is_active == is_active)
+    if department_id:
+        query = query.where(Semester.department_id == department_id)
     query = apply_sort(query, getattr(Semester, sort_by), params)
     result = paginate(db, query, params)
     return Page[SemesterOut](
@@ -552,13 +564,23 @@ def create_semester(
 ) -> SemesterOut:
     _check_unique(db, Semester, Semester.name, payload.name, "Semester name")
     _check_unique(db, Semester, Semester.code, payload.code, "Semester code")
+    if payload.department_id:
+        _get_or_404(db, Department, payload.department_id, "Department")
     semester = Semester(
         id=new_uuid(),
         name=payload.name,
         code=payload.code,
+        number=payload.number,
         academic_year=payload.academic_year,
+        session=payload.session,
+        department_id=payload.department_id,
+        program=payload.program,
         start_date=payload.start_date,
         end_date=payload.end_date,
+        registration_start=payload.registration_start,
+        registration_end=payload.registration_end,
+        exam_start=payload.exam_start,
+        exam_end=payload.exam_end,
         is_active=payload.is_active,
         created_at=utcnow(),
         updated_at=utcnow(),
@@ -598,6 +620,8 @@ def update_semester(
         _check_unique(db, Semester, Semester.name, updates["name"], "Semester name", semester_id)
     if updates.get("code"):
         _check_unique(db, Semester, Semester.code, updates["code"], "Semester code", semester_id)
+    if updates.get("department_id"):
+        _get_or_404(db, Department, updates["department_id"], "Department")
     before = {key: getattr(semester, key, None) for key in updates}
     for key, value in updates.items():
         setattr(semester, key, value)

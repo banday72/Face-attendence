@@ -264,3 +264,48 @@ def test_student_creation_can_enroll_in_selected_class_and_filter_by_semester(
     assert after.status_code == 200, after.text
     after_semester = next(item for item in after.json()["items"] if item["id"] == data["semester"].id)
     assert after_semester["student_count"] == 2
+
+
+def test_semester_department_fields_and_filter(client: TestClient, db_session: Session) -> None:
+    data = create_academic_data(db_session)
+    headers = _admin_headers(client, db_session)
+    department_id = data["department"].id
+
+    created = client.post(
+        "/api/v1/admin/semesters",
+        headers=headers,
+        json={
+            "name": "Department Term 1",
+            "code": "DT1",
+            "number": 1,
+            "academic_year": "2027",
+            "session": "Morning",
+            "department_id": department_id,
+            "program": "Computer Science",
+            "start_date": "2027-01-10",
+            "end_date": "2027-05-20",
+            "registration_start": "2026-12-01",
+            "registration_end": "2026-12-20",
+            "exam_start": "2027-05-25",
+            "exam_end": "2027-06-05",
+            "is_active": True,
+        },
+    )
+    assert created.status_code == 201, created.text
+    semester = created.json()
+    assert semester["number"] == 1
+    assert semester["session"] == "Morning"
+    assert semester["department_id"] == department_id
+    assert semester["department_name"] == "Computer Science"
+    assert semester["program"] == "Computer Science"
+    assert semester["registration_start"] == "2026-12-01"
+    assert semester["exam_end"] == "2027-06-05"
+
+    filtered = client.get(
+        "/api/v1/admin/semesters",
+        headers=headers,
+        params={"department_id": department_id, "page_size": 100},
+    )
+    assert filtered.status_code == 200, filtered.text
+    assert filtered.json()["total"] == 1
+    assert filtered.json()["items"][0]["id"] == semester["id"]
