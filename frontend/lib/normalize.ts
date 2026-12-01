@@ -31,6 +31,10 @@ import type {
   NameValue,
   Paginated,
   Profile,
+  GradeComponent,
+  GradeRow,
+  Gradebook,
+  StudentGradeClass,
   ProfessorDashboard,
   ProfessorOption,
   QrPayload,
@@ -335,6 +339,82 @@ export function normalizeRosterEntry(value: unknown): RosterEntry {
       pick(raw, ["student_name"]) || pick(student, ["full_name", "name"], "Student"),
     enrollment_status: pick(raw, ["enrollment_status", "status"], "enrolled"),
     record: isRecord(raw.record) ? normalizeAttendance(raw.record) : undefined,
+  };
+}
+
+function nullableNumber(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  if (value === undefined || value === "") return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+export function normalizeGradeComponent(value: unknown): GradeComponent {
+  const raw = toRaw(value);
+  return {
+    key: pick(raw, ["key"]),
+    label: pick(raw, ["label"], "Component"),
+    max_marks: pickNumber(raw, ["max_marks"], 0),
+  };
+}
+
+export function normalizeGradeRow(value: unknown): GradeRow {
+  const raw = toRaw(value);
+  return {
+    student_id: pick(raw, ["student_id"]),
+    university_id: pick(raw, ["university_id"]) || undefined,
+    student_name: pick(raw, ["student_name"], "Student"),
+    enrollment_status: pick(raw, ["enrollment_status"], "enrolled"),
+    quiz_1: nullableNumber(raw.quiz_1),
+    quiz_2: nullableNumber(raw.quiz_2),
+    quiz_3: nullableNumber(raw.quiz_3),
+    quiz_4: nullableNumber(raw.quiz_4),
+    quiz_5: nullableNumber(raw.quiz_5),
+    quiz_6: nullableNumber(raw.quiz_6),
+    assignment_1: nullableNumber(raw.assignment_1),
+    assignment_2: nullableNumber(raw.assignment_2),
+    assignment_3: nullableNumber(raw.assignment_3),
+    assignment_4: nullableNumber(raw.assignment_4),
+    lab_report_1: nullableNumber(raw.lab_report_1),
+    lab_report_2: nullableNumber(raw.lab_report_2),
+    lab_report_3: nullableNumber(raw.lab_report_3),
+    lab_report_4: nullableNumber(raw.lab_report_4),
+    lab_report_5: nullableNumber(raw.lab_report_5),
+    lab_report_6: nullableNumber(raw.lab_report_6),
+    project_proposal: nullableNumber(raw.project_proposal),
+    project_presentation: nullableNumber(raw.project_presentation),
+    midterm: nullableNumber(raw.midterm),
+    final_term: nullableNumber(raw.final_term),
+    total_obtained: pickNumber(raw, ["total_obtained"], 0),
+    total_max: pickNumber(raw, ["total_max"], 0),
+    percentage: pickNumber(raw, ["percentage"], 0),
+  };
+}
+
+export function normalizeGradebook(value: unknown): Gradebook {
+  const raw = toRaw(value);
+  return {
+    class_id: pick(raw, ["class_id"]),
+    course_code: pick(raw, ["course_code"]),
+    course_name: pick(raw, ["course_name"]),
+    course_credits: pickNumber(raw, ["course_credits"], 0),
+    section: pick(raw, ["section"]),
+    components: arr(raw.components).map(normalizeGradeComponent),
+    rows: arr(raw.rows).map(normalizeGradeRow),
+  };
+}
+
+export function normalizeStudentGradeClass(value: unknown): StudentGradeClass {
+  const raw = toRaw(value);
+  return {
+    class_id: pick(raw, ["class_id"]),
+    course_code: pick(raw, ["course_code"]),
+    course_name: pick(raw, ["course_name"]),
+    course_credits: pickNumber(raw, ["course_credits"], 0),
+    section: pick(raw, ["section"]),
+    term: pick(raw, ["term"]),
+    components: arr(raw.components).map(normalizeGradeComponent),
+    row: isRecord(raw.row) ? normalizeGradeRow(raw.row) : null,
   };
 }
 

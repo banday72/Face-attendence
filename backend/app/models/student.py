@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from app.models.department import Department
     from app.models.enrollment import Enrollment
     from app.models.face_embedding import FaceEmbedding
+    from app.models.grade import GradeEntry
     from app.models.user import User
 
 
@@ -39,3 +40,4 @@ class Student(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     consent: Mapped[BiometricConsent | None] = relationship(
         back_populates="student", cascade="all, delete-orphan", uselist=False
     )
+    grade_entries: Mapped[list[GradeEntry]] = relationship(back_populates="student", cascade="all, delete-orphan")

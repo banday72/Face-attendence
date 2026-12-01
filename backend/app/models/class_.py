@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from app.models.course import Course
     from app.models.department import Department
     from app.models.enrollment import Enrollment
+    from app.models.grade import GradeEntry
     from app.models.professor import Professor
     from app.models.schedule import Schedule
     from app.models.semester import Semester
@@ -42,3 +43,4 @@ class Class_(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     enrollments: Mapped[list[Enrollment]] = relationship(back_populates="class_", cascade="all, delete-orphan")
     schedules: Mapped[list[Schedule]] = relationship(back_populates="class_", cascade="all, delete-orphan")
     sessions: Mapped[list[AttendanceSession]] = relationship(back_populates="class_", cascade="all, delete-orphan")
+    grade_entries: Mapped[list[GradeEntry]] = relationship(back_populates="class_", cascade="all, delete-orphan")

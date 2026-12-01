@@ -8,6 +8,7 @@ from app.api.v1.endpoints import (
     auth,
     corrections,
     face,
+    grades,
     health,
     professor_tools,
     profile,
@@ -24,6 +25,7 @@ api_router.include_router(sessions.router)
 api_router.include_router(corrections.router)
 api_router.include_router(attendance.router)
 api_router.include_router(face.router)
+api_router.include_router(grades.router)
 api_router.include_router(professor_tools.router)
 api_router.include_router(profile.router)
 api_router.include_router(reports.router)

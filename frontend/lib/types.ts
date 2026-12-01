@@ -157,6 +157,63 @@ export interface RosterEntry {
   record?: AttendanceRecord;
 }
 
+export interface GradeComponent {
+  key: string;
+  label: string;
+  max_marks: number;
+}
+
+export interface GradeRow {
+  student_id: string;
+  university_id?: string;
+  student_name: string;
+  enrollment_status: string;
+  quiz_1?: number | null;
+  quiz_2?: number | null;
+  quiz_3?: number | null;
+  quiz_4?: number | null;
+  quiz_5?: number | null;
+  quiz_6?: number | null;
+  assignment_1?: number | null;
+  assignment_2?: number | null;
+  assignment_3?: number | null;
+  assignment_4?: number | null;
+  lab_report_1?: number | null;
+  lab_report_2?: number | null;
+  lab_report_3?: number | null;
+  lab_report_4?: number | null;
+  lab_report_5?: number | null;
+  lab_report_6?: number | null;
+  project_proposal?: number | null;
+  project_presentation?: number | null;
+  midterm?: number | null;
+  final_term?: number | null;
+  total_obtained: number;
+  total_max: number;
+  percentage: number;
+}
+
+export interface Gradebook {
+  class_id: string;
+  course_code: string;
+  course_name: string;
+  course_credits: number;
+  section: string;
+  components: GradeComponent[];
+  rows: GradeRow[];
+}
+
+export interface StudentGradeClass {
+  class_id: string;
+  course_code: string;
+  course_name: string;
+  course_credits: number;
+  section: string;
+  term: string;
+  components: GradeComponent[];
+  row?: GradeRow | null;
+}
+
 export interface Department {
   id: string;
   name: string;

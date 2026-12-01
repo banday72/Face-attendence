@@ -99,6 +99,7 @@ export const navigation: Record<Role, NavGroup[]> = {
           description: "Your classes at a glance",
         },
         { label: "My classes", href: "/professor/classes", icon: GraduationCap },
+        { label: "Grades", href: "/professor/grades", icon: ClipboardList },
         { label: "Sessions", href: "/professor/sessions", icon: CalendarClock },
         { label: "Students", href: "/professor/students", icon: Users },
         { label: "At-risk classes", href: "/professor/at-risk", icon: AlertTriangle },
@@ -129,6 +130,7 @@ export const navigation: Record<Role, NavGroup[]> = {
         },
         { label: "My classes", href: "/student/classes", icon: BookOpen },
         { label: "Schedule", href: "/student/schedule", icon: CalendarClock },
+        { label: "Grades", href: "/student/grades", icon: ClipboardList },
         { label: "History", href: "/student/history", icon: History },
         {
           label: "Correction requests",

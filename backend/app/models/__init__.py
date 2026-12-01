@@ -14,6 +14,7 @@ from app.models.course_semester import course_semesters
 from app.models.department import Department
 from app.models.enrollment import Enrollment
 from app.models.face_embedding import FaceEmbedding
+from app.models.grade import GradeEntry
 from app.models.professor import Professor
 from app.models.qr_token_usage import QRTokenUsage
 from app.models.refresh_token import RefreshToken
@@ -40,6 +41,7 @@ __all__ = [
     "Department",
     "Enrollment",
     "FaceEmbedding",
+    "GradeEntry",
     "Professor",
     "QRTokenUsage",
     "RefreshToken",
