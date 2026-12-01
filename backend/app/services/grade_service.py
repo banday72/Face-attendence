@@ -33,6 +33,7 @@ def components_for_credits(credits: int) -> list[GradeComponentOut]:
             ("assignment_1", "Assignment 1", 3),
             ("assignment_2", "Assignment 2", 3),
             ("assignment_3", "Assignment 3", 3),
+            ("assignment_4", "Assignment 4", 3),
             ("midterm", "Midterm", 30),
             ("final_term", "Final Term", 40),
         ]
