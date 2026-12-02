@@ -53,6 +53,8 @@ import type {
   AttendanceMethod,
   AttendanceRecord,
   AttendanceStatus,
+  Course,
+  Department,
   ReportFilter,
 } from "@/lib/types";
 import { formatDateTime, toDateInput } from "@/lib/utils";
@@ -178,10 +180,30 @@ export function ReportViewer({ scope }: ReportViewerProps) {
     [filters.page, query],
   );
   const optionsLoader = useCallback(async () => {
-    const [departments, courses, classes] = await Promise.all([
+    const classes = await api.getAll(
+      scope === "admin" ? "/admin/classes" : "/professor/classes",
+      normalizeClass,
+    );
+    if (scope === "professor") {
+      const courses = new Map<string, Course>();
+      for (const classItem of classes) {
+        if (classItem.course_id) {
+          courses.set(classItem.course_id, {
+            id: classItem.course_id,
+            name: classItem.course_name || classItem.name,
+          });
+        }
+      }
+      return {
+        departments: [] as Department[],
+        courses: Array.from(courses.values()),
+        classes,
+      };
+    }
+
+    const [departments, courses] = await Promise.all([
       api.getAll("/departments", normalizeDepartment),
       api.getAll("/courses", normalizeCourse),
-      api.getAll(scope === "admin" ? "/admin/classes" : "/professor/classes", normalizeClass),
     ]);
     return { departments, courses, classes };
   }, [scope]);
@@ -322,7 +344,7 @@ export function ReportViewer({ scope }: ReportViewerProps) {
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-2">
+          {scope === "admin" ? <div className="space-y-2">
             <label className="text-xs font-medium" htmlFor="report-department">Department</label>
             <Select
               value={filters.department_id || "all"}
@@ -340,7 +362,7 @@ export function ReportViewer({ scope }: ReportViewerProps) {
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </div> : null}
           <div className="space-y-2">
             <label className="text-xs font-medium" htmlFor="report-course">Course</label>
             <Select

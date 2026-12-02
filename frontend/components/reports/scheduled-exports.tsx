@@ -60,6 +60,8 @@ import {
 import type {
   AttendanceMethod,
   AttendanceStatus,
+  Course,
+  Department,
   ProfessorOption,
   ReportFilter,
   ScheduledExport,
@@ -197,16 +199,32 @@ export function ScheduledExports({ scope, currentFilters }: ScheduledExportsProp
     [],
   );
   const optionsLoader = useCallback(async () => {
-    const [departments, courses, classes, professors] = await Promise.all([
+    const classes = await api.getAll(
+      scope === "admin" ? "/admin/classes" : "/professor/classes",
+      normalizeClass,
+    );
+    if (scope === "professor") {
+      const courses = new Map<string, Course>();
+      for (const classItem of classes) {
+        if (classItem.course_id) {
+          courses.set(classItem.course_id, {
+            id: classItem.course_id,
+            name: classItem.course_name || classItem.name,
+          });
+        }
+      }
+      return {
+        departments: [] as Department[],
+        courses: Array.from(courses.values()),
+        classes,
+        professors: [] as ProfessorOption[],
+      };
+    }
+
+    const [departments, courses, professors] = await Promise.all([
       api.getAll("/departments", normalizeDepartment),
       api.getAll("/courses", normalizeCourse),
-      api.getAll(
-        scope === "admin" ? "/admin/classes" : "/professor/classes",
-        normalizeClass,
-      ),
-      scope === "admin"
-        ? api.getAll("/admin/professors", normalizeProfessorOption)
-        : Promise.resolve([] as ProfessorOption[]),
+      api.getAll("/admin/professors", normalizeProfessorOption),
     ]);
     return { departments, courses, classes, professors };
   }, [scope]);
@@ -767,7 +785,7 @@ export function ScheduledExports({ scope, currentFilters }: ScheduledExportsProp
                     </SelectContent>
                   </Select>
                 </FormField>
-                <FormField label="Department" htmlFor="schedule-department">
+                {scope === "admin" ? <FormField label="Department" htmlFor="schedule-department">
                   <Select
                     value={form.department_id || "all"}
                     onValueChange={(value) =>
@@ -786,7 +804,7 @@ export function ScheduledExports({ scope, currentFilters }: ScheduledExportsProp
                       ))}
                     </SelectContent>
                   </Select>
-                </FormField>
+                </FormField> : null}
                 <FormField label="Course" htmlFor="schedule-course">
                   <Select
                     value={form.course_id || "all"}
