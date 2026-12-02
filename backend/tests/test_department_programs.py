@@ -129,3 +129,20 @@ def test_department_program_has_eight_semesters_and_scoped_assignments(
     se_subject = payload["subjects"][0]
     assert se_subject["syllabus"] == "Architecture patterns and design."
     assert [teacher["id"] for teacher in se_subject["teachers"]] == [professor.id]
+
+    semester_students = client.get(
+        "/api/v1/admin/students",
+        headers=headers,
+        params={"department_id": department_id, "semester_number": 3},
+    )
+    assert semester_students.status_code == 200, semester_students.text
+    assert semester_students.json()["total"] == 1
+    assert semester_students.json()["items"][0]["id"] == student.id
+
+    other_semester_students = client.get(
+        "/api/v1/admin/students",
+        headers=headers,
+        params={"department_id": department_id, "semester_number": 4},
+    )
+    assert other_semester_students.status_code == 200, other_semester_students.text
+    assert other_semester_students.json()["total"] == 0

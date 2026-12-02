@@ -1389,12 +1389,35 @@ def list_students(
     page_size: int = Query(20, ge=1, le=100),
     semester_id: str | None = None,
     class_id: str | None = None,
+    department_id: str | None = None,
+    semester_number: int | None = Query(None, ge=1, le=8),
     search: str | None = Query(None, max_length=100),
     sort_by: Literal["full_name", "email", "university_id", "created_at"] = "full_name",
     sort_order: Literal["asc", "desc"] = "asc",
 ) -> Page[StudentOptionOut]:
+    if semester_number is not None and not department_id:
+        raise AppError(
+            400,
+            "bad_request",
+            "department_id is required when filtering by semester_number",
+        )
     params = pagination(page, page_size, sort_by, sort_order)
     query = select(Student).join(User, User.id == Student.user_id)
+    if department_id:
+        query = query.where(Student.department_id == department_id)
+    if semester_number is not None:
+        semester_ids = select(Semester.id).where(
+            Semester.department_id == department_id,
+            Semester.number == semester_number,
+        )
+        enrolled_ids = (
+            select(Enrollment.student_id)
+            .join(Class_, Class_.id == Enrollment.class_id)
+            .where(Class_.semester_id.in_(semester_ids))
+        )
+        query = query.where(
+            or_(Student.year_level == semester_number, Student.id.in_(enrolled_ids))
+        )
     if semester_id or class_id:
         enrollment_query = select(Enrollment.student_id)
         if class_id:

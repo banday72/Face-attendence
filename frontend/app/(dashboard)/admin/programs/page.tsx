@@ -29,20 +29,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
 import {
+  normalizeClass,
   normalizeDepartment,
   normalizeFacultyMember,
   normalizeSemester,
+  normalizeStudentOption,
   normalizeSubject,
   normalizeSubjectSemesterAssignment,
 } from "@/lib/normalize";
 import type {
+  ClassItem,
   Department,
   FacultyMember,
   Semester,
+  StudentOption,
   Subject,
   SubjectSemesterAssignment,
 } from "@/lib/types";
@@ -272,6 +277,35 @@ export default function AdminProgramsPage() {
     JSON.stringify([departmentId, activeSemester?.id]),
   );
 
+  const classesLoader = useCallback(
+    () =>
+      activeSemester
+        ? api.getAll("/admin/classes", normalizeClass, {
+            query: { semester_id: activeSemester.id },
+          })
+        : Promise.resolve([]),
+    [activeSemester],
+  );
+  const classes = useResource<ClassItem[]>(classesLoader, true, activeSemester?.id);
+
+  const studentsLoader = useCallback(
+    () =>
+      departmentId && activeSemester
+        ? api.getAll("/admin/students", normalizeStudentOption, {
+            query: {
+              department_id: departmentId,
+              semester_number: activeSemester.number,
+            },
+          })
+        : Promise.resolve([]),
+    [activeSemester, departmentId],
+  );
+  const students = useResource<StudentOption[]>(
+    studentsLoader,
+    true,
+    JSON.stringify([departmentId, activeSemester?.id]),
+  );
+
   const facultyLoader = useCallback(
     () =>
       departmentId
@@ -362,7 +396,16 @@ export default function AdminProgramsPage() {
         description="Every department has its own 8 semesters, subjects, syllabus, and teacher assignments."
         actions={
           <>
-            <Button variant="outline" onClick={subjects.reload}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                semesters.reload();
+                subjects.reload();
+                classes.reload();
+                students.reload();
+                faculty.reload();
+              }}
+            >
               <RefreshCw /> Refresh
             </Button>
             <Button onClick={openCreate} disabled={!activeSemester}>
@@ -423,8 +466,16 @@ export default function AdminProgramsPage() {
       </Card>
 
       <QueryState
-        loading={departments.loading || subjects.loading || faculty.loading}
-        error={departments.error ?? subjects.error ?? faculty.error}
+        loading={
+          departments.loading ||
+          subjects.loading ||
+          classes.loading ||
+          students.loading ||
+          faculty.loading
+        }
+        error={
+          departments.error ?? subjects.error ?? classes.error ?? students.error ?? faculty.error
+        }
         data={departmentId || departments.loading ? true : null}
         skeleton={<Card className="h-52 animate-pulse bg-muted/40" />}
         emptyTitle="No departments yet"
@@ -433,6 +484,8 @@ export default function AdminProgramsPage() {
           departments.reload();
           semesters.reload();
           subjects.reload();
+          classes.reload();
+          students.reload();
           faculty.reload();
         }}
       >
@@ -449,9 +502,15 @@ export default function AdminProgramsPage() {
                     : "This semester slot is not available yet. Refresh the page."}
                 </p>
               </div>
-              <Badge variant="outline">
-                <Users /> {faculty.data?.length ?? 0} department teachers
-              </Badge>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="outline">
+                  <Users /> {students.data?.length ?? 0} students
+                </Badge>
+                <Badge variant="outline">{classes.data?.length ?? 0} classes</Badge>
+                <Badge variant="outline">
+                  {faculty.data?.length ?? 0} department teachers
+                </Badge>
+              </div>
             </div>
 
             {!activeSemester ? (
@@ -459,23 +518,132 @@ export default function AdminProgramsPage() {
                 title="Semester slot missing"
                 description="Refresh to load the department's 8 semester slots."
               />
-            ) : (subjects.data ?? []).length ? (
-              <div className="grid gap-4 xl:grid-cols-2">
-                {(subjects.data ?? []).map((subject) => (
-                  <SubjectProgramCard
-                    key={subject.id}
-                    subject={subject}
-                    semesterId={activeSemester.id}
-                    faculty={faculty.data ?? []}
-                    onChanged={subjects.reload}
-                  />
-                ))}
-              </div>
             ) : (
-              <EmptyState
-                title="No subjects in this semester"
-                description="Add the subjects that belong to this department and semester."
-              />
+              <Tabs defaultValue="subjects">
+                <TabsList className="h-auto flex-wrap">
+                  <TabsTrigger value="subjects">
+                    Subjects ({subjects.data?.length ?? 0})
+                  </TabsTrigger>
+                  <TabsTrigger value="students">
+                    Students ({students.data?.length ?? 0})
+                  </TabsTrigger>
+                  <TabsTrigger value="classes">
+                    Classes ({classes.data?.length ?? 0})
+                  </TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="subjects">
+                  {(subjects.data ?? []).length ? (
+                    <div className="grid gap-4 xl:grid-cols-2">
+                      {(subjects.data ?? []).map((subject) => (
+                        <SubjectProgramCard
+                          key={subject.id}
+                          subject={subject}
+                          semesterId={activeSemester.id}
+                          faculty={faculty.data ?? []}
+                          onChanged={subjects.reload}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      title="No subjects in this semester"
+                      description="Add the subjects that belong to this department and semester."
+                    />
+                  )}
+                </TabsContent>
+
+                <TabsContent value="students">
+                  {(students.data ?? []).length ? (
+                    <div className="overflow-x-auto rounded-lg border">
+                      <table className="w-full text-sm">
+                        <thead className="bg-muted/50 text-left">
+                          <tr>
+                            <th className="px-4 py-3 font-medium">Student</th>
+                            <th className="px-4 py-3 font-medium">University ID</th>
+                            <th className="px-4 py-3 font-medium">Email</th>
+                            <th className="px-4 py-3 font-medium">Semester</th>
+                            <th className="px-4 py-3 font-medium">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(students.data ?? []).map((student) => (
+                            <tr key={student.id} className="border-t">
+                              <td className="px-4 py-3 font-medium">{student.full_name}</td>
+                              <td className="px-4 py-3 text-muted-foreground">
+                                {student.university_id || "—"}
+                              </td>
+                              <td className="px-4 py-3 text-muted-foreground">{student.email}</td>
+                              <td className="px-4 py-3">
+                                <Badge variant="outline">
+                                  Semester {student.year_level ?? semesterNumber}
+                                </Badge>
+                              </td>
+                              <td className="px-4 py-3">
+                                <Badge variant={student.is_active ? "secondary" : "outline"}>
+                                  {student.is_active ? "Active" : "Inactive"}
+                                </Badge>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <EmptyState
+                      title="No students in this semester"
+                      description="Students appear here when their year level matches this semester or they are enrolled in one of its classes."
+                    />
+                  )}
+                </TabsContent>
+
+                <TabsContent value="classes">
+                  {(classes.data ?? []).length ? (
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                      {(classes.data ?? []).map((classItem) => (
+                        <Card key={classItem.id} className="gap-3 p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant="secondary">
+                                  {classItem.course_name || classItem.name}
+                                </Badge>
+                                {classItem.section ? (
+                                  <Badge variant="outline">Section {classItem.section}</Badge>
+                                ) : null}
+                              </div>
+                              <p className="mt-2 text-sm text-muted-foreground">
+                                {classItem.professor_name || "No teacher assigned"}
+                              </p>
+                            </div>
+                            <Badge variant={classItem.is_active === false ? "outline" : "secondary"}>
+                              {classItem.is_active === false ? "Inactive" : "Active"}
+                            </Badge>
+                          </div>
+                          <div className="flex flex-wrap gap-3 text-sm text-muted-foreground">
+                            <span>
+                              {classItem.enrolled_count ?? 0}/{classItem.capacity ?? "—"} students
+                            </span>
+                            {classItem.schedule_days.length ? (
+                              <span>{classItem.schedule_days.join(", ")}</span>
+                            ) : null}
+                            {classItem.start_time && classItem.end_time ? (
+                              <span>
+                                {classItem.start_time}–{classItem.end_time}
+                              </span>
+                            ) : null}
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      title="No classes in this semester"
+                      description="Create a class from the Classes page to see its course, teacher, and enrollment here."
+                    />
+                  )}
+                </TabsContent>
+              </Tabs>
             )}
           </div>
         )}
