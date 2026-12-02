@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -16,6 +16,9 @@ if TYPE_CHECKING:
 
 class Semester(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "semesters"
+    __table_args__ = (
+        UniqueConstraint("department_id", "number", name="uq_semesters_department_number"),
+    )
 
     name: Mapped[str] = mapped_column(String(150), unique=True, index=True, nullable=False)
     code: Mapped[str] = mapped_column(String(20), unique=True, index=True, nullable=False)

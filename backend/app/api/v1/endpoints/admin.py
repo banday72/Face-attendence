@@ -87,7 +87,12 @@ from app.schemas.admin import (
 from app.schemas.auth import InviteCreatedOut, InviteOut, Role
 from app.schemas.common import Page, apply_sort, paginate
 from app.schemas.face import AdminFaceRegisterIn, FaceRegisterOut, FaceStatusOut
-from app.services import class_service, face_service, invite_service
+from app.services import (
+    class_service,
+    department_program_service,
+    face_service,
+    invite_service,
+)
 from app.utils.uuid import new_uuid, utcnow
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -170,6 +175,7 @@ def _course_out(db: Session, course: Course) -> CourseOut:
         department_id=course.department_id,
         department_name=_department_name(db, course.department_id),
         description=course.description,
+        syllabus=course.syllabus,
         created_at=course.created_at,
     )
 
@@ -447,6 +453,7 @@ def create_department(
     )
     db.add(department)
     db.flush()
+    department_program_service.ensure_department_semesters(db, department)
     write_audit_log(
         db,
         action="department.create",
@@ -503,6 +510,7 @@ def delete_department(
     actor: User = Depends(require_admin),
 ) -> Response:
     department = _get_or_404(db, Department, department_id, "Department")
+    department_program_service.delete_department_semesters(db, department_id)
     write_audit_log(
         db,
         action="department.delete",
@@ -566,6 +574,10 @@ def create_semester(
     _check_unique(db, Semester, Semester.code, payload.code, "Semester code")
     if payload.department_id:
         _get_or_404(db, Department, payload.department_id, "Department")
+        if payload.number is None:
+            raise AppError(400, "bad_request", "Department semester number is required")
+        if department_program_service.semester_slot_exists(db, payload.department_id, payload.number):
+            raise AppError(409, "conflict", "This department semester already exists")
     semester = Semester(
         id=new_uuid(),
         name=payload.name,
@@ -622,6 +634,19 @@ def update_semester(
         _check_unique(db, Semester, Semester.code, updates["code"], "Semester code", semester_id)
     if updates.get("department_id"):
         _get_or_404(db, Department, updates["department_id"], "Department")
+    target_department_id = updates.get("department_id", semester.department_id)
+    target_number = updates.get("number", semester.number)
+    if semester.department_id and (
+        target_department_id != semester.department_id or target_number != semester.number
+    ):
+        raise AppError(400, "bad_request", "Department semester number is fixed to 1-8")
+    if target_department_id:
+        if target_number is None:
+            raise AppError(400, "bad_request", "Department semester number is required")
+        if department_program_service.semester_slot_exists(
+            db, target_department_id, target_number, exclude_id=semester_id
+        ):
+            raise AppError(409, "conflict", "This department semester already exists")
     before = {key: getattr(semester, key, None) for key in updates}
     for key, value in updates.items():
         setattr(semester, key, value)
@@ -645,6 +670,8 @@ def delete_semester(
     semester_id: str, request: Request, db: DB_Dependency, actor: User = Depends(require_admin)
 ) -> Response:
     semester = _get_or_404(db, Semester, semester_id, "Semester")
+    if semester.department_id and semester.number and 1 <= semester.number <= 8:
+        raise AppError(409, "conflict", "The 8 department semester slots cannot be deleted")
     class_count = int(
         db.scalar(select(func.count()).select_from(Class_).where(Class_.semester_id == semester_id)) or 0
     )
@@ -1446,6 +1473,7 @@ def create_course(
         course_type=payload.course_type,
         department_id=payload.department_id,
         description=payload.description,
+        syllabus=payload.syllabus,
         created_at=utcnow(),
         updated_at=utcnow(),
     )

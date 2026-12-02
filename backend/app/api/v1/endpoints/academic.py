@@ -21,13 +21,18 @@ from app.models import (
     Professor,
     Schedule,
     Semester,
+    SubjectAssignment,
     User,
+    course_semesters,
 )
 from app.schemas.academic import (
     ClassroomOption,
     CourseOption,
     DepartmentOption,
     SemesterOption,
+    StudentProgramOut,
+    StudentProgramSubject,
+    StudentProgramTeacher,
     StudentScheduleItem,
 )
 from app.schemas.admin import ClassOut
@@ -170,6 +175,107 @@ def student_classes(
         page=result.page,
         page_size=result.page_size,
         pages=result.pages,
+    )
+
+
+@router.get("/student/program", response_model=StudentProgramOut)
+def student_program(
+    db: DB_Dependency,
+    user: User = Depends(require_student),
+) -> StudentProgramOut:
+    student = student_profile(db, user)
+    current_semester = student.year_level if student.year_level and 1 <= student.year_level <= 8 else 1
+    if not student.department_id:
+        return StudentProgramOut(
+            program=student.program,
+            current_semester=current_semester,
+        )
+    department = db.get(Department, student.department_id)
+    semester = db.scalar(
+        select(Semester).where(
+            Semester.department_id == student.department_id,
+            Semester.number == current_semester,
+        )
+    )
+    if semester is None:
+        return StudentProgramOut(
+            department_id=department.id if department else None,
+            department_name=department.name if department else None,
+            department_code=department.code if department else None,
+            program=student.program,
+            current_semester=current_semester,
+        )
+
+    linked_course_ids = select(course_semesters.c.course_id).where(
+        course_semesters.c.semester_id == semester.id
+    )
+    assigned_course_ids = select(SubjectAssignment.course_id).where(
+        SubjectAssignment.semester_id == semester.id
+    )
+    courses = db.scalars(
+        select(Course)
+        .where(
+            Course.department_id == student.department_id,
+            or_(Course.id.in_(linked_course_ids), Course.id.in_(assigned_course_ids)),
+        )
+        .order_by(Course.code.asc())
+    ).all()
+    course_ids = [course.id for course in courses]
+    assignments = (
+        db.scalars(
+            select(SubjectAssignment).where(
+                SubjectAssignment.semester_id == semester.id,
+                SubjectAssignment.course_id.in_(course_ids),
+            )
+        ).all()
+        if course_ids
+        else []
+    )
+    teachers_by_course: dict[str, list[StudentProgramTeacher]] = {}
+    for assignment in assignments:
+        professor = db.get(Professor, assignment.professor_id)
+        professor_user = db.get(User, professor.user_id) if professor else None
+        if professor is None or professor_user is None:
+            continue
+        teachers_by_course.setdefault(assignment.course_id, []).append(
+            StudentProgramTeacher(
+                id=professor.id,
+                full_name=professor_user.full_name,
+                employee_id=professor.employee_id,
+                title=professor.title,
+            )
+        )
+
+    return StudentProgramOut(
+        department_id=department.id if department else None,
+        department_name=department.name if department else None,
+        department_code=department.code if department else None,
+        program=student.program,
+        current_semester=current_semester,
+        semester={
+            "id": semester.id,
+            "number": semester.number,
+            "name": semester.name,
+            "code": semester.code,
+            "academic_year": semester.academic_year,
+            "is_active": semester.is_active,
+        },
+        subjects=[
+            StudentProgramSubject(
+                id=course.id,
+                code=course.code,
+                name=course.name,
+                credits=course.credits,
+                course_type=course.course_type,
+                description=course.description,
+                syllabus=course.syllabus,
+                teachers=sorted(
+                    teachers_by_course.get(course.id, []),
+                    key=lambda item: item.full_name.lower(),
+                ),
+            )
+            for course in courses
+        ],
     )
 
 

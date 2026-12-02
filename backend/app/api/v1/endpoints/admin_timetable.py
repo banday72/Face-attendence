@@ -20,6 +20,7 @@ from app.models import (
     Professor,
     Schedule,
     Semester,
+    SubjectAssignment,
     User,
     class_professors,
     course_professors,
@@ -46,15 +47,18 @@ from app.schemas.timetable import (
     ProfessorAssignmentIn,
     ScheduleGroupOut,
     SemesterAssignmentIn,
+    SubjectAssignedTeacherOut,
+    SubjectAssignmentsUpdate,
     SubjectCreate,
     SubjectOut,
+    SubjectSemesterAssignmentOut,
     SubjectUpdate,
     TimetableEntryOut,
     TimetableScheduleCreate,
     TimetableScheduleUpdate,
     TimetableSummaryOut,
 )
-from app.services import class_service, timetable_service
+from app.services import class_service, department_program_service, timetable_service
 from app.utils.uuid import new_uuid, utcnow
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -751,6 +755,7 @@ def _subject_out(db: Session, course: Course) -> SubjectOut:
         department_id=course.department_id,
         department_name=department.name if department else None,
         description=course.description,
+        syllabus=course.syllabus,
         semester_ids=semester_ids,
         eligible_professor_ids=professor_ids,
         created_at=course.created_at,
@@ -826,6 +831,7 @@ def create_subject(
         course_type=payload.course_type,
         department_id=payload.department_id,
         description=payload.description,
+        syllabus=payload.syllabus,
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -946,6 +952,104 @@ def set_subject_professors(
     )
     db.commit()
     return _subject_out(db, subject)
+
+
+def _subject_assignment_outs(db: Session, subject: Course) -> list[SubjectSemesterAssignmentOut]:
+    semesters = db.scalars(
+        select(Semester)
+        .where(Semester.department_id == subject.department_id)
+        .order_by(Semester.number.asc(), Semester.name.asc())
+    ).all()
+    rows = db.scalars(
+        select(SubjectAssignment).where(SubjectAssignment.course_id == subject.id)
+    ).all()
+    teachers_by_semester: dict[str, list[SubjectAssignedTeacherOut]] = {}
+    for row in rows:
+        professor = db.get(Professor, row.professor_id)
+        if professor is None:
+            continue
+        user = db.get(User, professor.user_id)
+        if user is None:
+            continue
+        teachers_by_semester.setdefault(row.semester_id, []).append(
+            SubjectAssignedTeacherOut(
+                id=professor.id,
+                full_name=user.full_name,
+                employee_id=professor.employee_id,
+                title=professor.title,
+            )
+        )
+    result = []
+    for semester in semesters:
+        teachers = sorted(
+            teachers_by_semester.get(semester.id, []), key=lambda item: item.full_name.lower()
+        )
+        result.append(
+            SubjectSemesterAssignmentOut(
+                semester_id=semester.id,
+                semester_number=semester.number,
+                semester_name=semester.name,
+                teachers=teachers,
+            )
+        )
+    return result
+
+
+@router.get("/subjects/{subject_id}/assignments", response_model=list[SubjectSemesterAssignmentOut])
+def get_subject_assignments(subject_id: str, db: DB_Dependency) -> list[SubjectSemesterAssignmentOut]:
+    subject = _get_or_404(db, Course, subject_id, "Subject")
+    return _subject_assignment_outs(db, subject)
+
+
+@router.put("/subjects/{subject_id}/assignments", response_model=list[SubjectSemesterAssignmentOut])
+def set_subject_assignments(
+    subject_id: str,
+    payload: SubjectAssignmentsUpdate,
+    request: Request,
+    db: DB_Dependency,
+    actor: User = Depends(require_admin),
+) -> list[SubjectSemesterAssignmentOut]:
+    subject = _get_or_404(db, Course, subject_id, "Subject")
+    semester_ids = [entry.semester_id for entry in payload.assignments]
+    if len(semester_ids) != len(set(semester_ids)):
+        raise AppError(400, "bad_request", "Each semester can appear only once")
+
+    pairs: set[tuple[str, str]] = set()
+    for entry in payload.assignments:
+        semester, professors = department_program_service.validate_assignment_scope(
+            db, subject, entry.semester_id, entry.professor_ids
+        )
+        if semester.number is None or not 1 <= semester.number <= 8:
+            raise AppError(400, "bad_request", "Semester number must be between 1 and 8")
+        for professor in professors:
+            pairs.add((semester.id, professor.id))
+
+    db.execute(delete(SubjectAssignment).where(SubjectAssignment.course_id == subject_id))
+    for semester_id, professor_id in sorted(pairs):
+        db.add(
+            SubjectAssignment(
+                id=new_uuid(),
+                department_id=subject.department_id,
+                course_id=subject_id,
+                semester_id=semester_id,
+                professor_id=professor_id,
+                created_at=utcnow(),
+                updated_at=utcnow(),
+            )
+        )
+    professor_ids = sorted({professor_id for _, professor_id in pairs})
+    _sync_subject_links(db, subject_id, semester_ids, professor_ids)
+    write_audit_log(
+        db,
+        action="subject.assignments",
+        entity_type="course",
+        entity_id=subject_id,
+        actor=actor,
+        after={"assignments": [entry.model_dump() for entry in payload.assignments]},
+        request=request,
+    )
+    db.commit()
+    return _subject_assignment_outs(db, subject)
 
 
 @router.get("/departments/{department_id}/details", response_model=DepartmentDetailOut)

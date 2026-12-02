@@ -227,6 +227,7 @@ class SubjectCreate(StrictModel):
     department_id: str
     course_type: CourseType = "theoretical"
     description: str | None = Field(default=None, max_length=500)
+    syllabus: str | None = Field(default=None, max_length=20000)
     semester_ids: list[str] = Field(default_factory=list)
     eligible_professor_ids: list[str] = Field(default_factory=list)
 
@@ -238,6 +239,7 @@ class SubjectUpdate(StrictModel):
     department_id: str | None = None
     course_type: CourseType | None = None
     description: str | None = Field(default=None, max_length=500)
+    syllabus: str | None = Field(default=None, max_length=20000)
     semester_ids: list[str] | None = None
     eligible_professor_ids: list[str] | None = None
 
@@ -251,6 +253,7 @@ class SubjectOut(ORMModel):
     department_id: str
     department_name: str | None = None
     description: str | None = None
+    syllabus: str | None = None
     semester_ids: list[str] = Field(default_factory=list)
     eligible_professor_ids: list[str] = Field(default_factory=list)
     created_at: datetime
@@ -281,3 +284,26 @@ class SemesterAssignmentIn(StrictModel):
 
 class ProfessorAssignmentIn(StrictModel):
     professor_ids: list[str] = Field(default_factory=list)
+
+
+class SubjectAssignmentEntryIn(StrictModel):
+    semester_id: str
+    professor_ids: list[str] = Field(default_factory=list)
+
+
+class SubjectAssignmentsUpdate(StrictModel):
+    assignments: list[SubjectAssignmentEntryIn] = Field(default_factory=list)
+
+
+class SubjectAssignedTeacherOut(ORMModel):
+    id: str
+    full_name: str
+    employee_id: str
+    title: str | None = None
+
+
+class SubjectSemesterAssignmentOut(ORMModel):
+    semester_id: str
+    semester_number: int | None = None
+    semester_name: str
+    teachers: list[SubjectAssignedTeacherOut] = Field(default_factory=list)

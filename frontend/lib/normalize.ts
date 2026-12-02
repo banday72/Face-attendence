@@ -51,7 +51,11 @@ import type {
   SessionStatus,
   StudentDashboard,
   StudentOption,
+  StudentProgram,
+  StudentProgramSubject,
   Subject,
+  SubjectAssignedTeacher,
+  SubjectSemesterAssignment,
   TimetableConflict,
   TimetableEntry,
   TimetableSummary,
@@ -454,6 +458,7 @@ export function normalizeCourse(value: unknown): Course {
       pick(toRaw(raw.department), ["name"]),
     course_type: pick(raw, ["course_type", "type"]) || undefined,
     description: pick(raw, ["description"]),
+    syllabus: pick(raw, ["syllabus"]) || undefined,
   };
 }
 
@@ -500,9 +505,67 @@ export function normalizeSubject(value: unknown): Subject {
     department_id: idOf(raw.department) || pick(raw, ["department_id"]),
     department_name: pick(raw, ["department_name"]) || pick(department, ["name"]) || undefined,
     description: pick(raw, ["description"]) || undefined,
+    syllabus: pick(raw, ["syllabus"]) || undefined,
     semester_ids: stringList(raw.semester_ids),
     eligible_professor_ids: stringList(raw.eligible_professor_ids),
     created_at: pick(raw, ["created_at"]) || undefined,
+  };
+}
+
+export function normalizeSubjectAssignedTeacher(value: unknown): SubjectAssignedTeacher {
+  const raw = toRaw(value);
+  return {
+    id: idOf(raw),
+    full_name: pick(raw, ["full_name", "name"], "Teacher"),
+    employee_id: pick(raw, ["employee_id"]),
+    title: pick(raw, ["title"]) || undefined,
+  };
+}
+
+export function normalizeSubjectSemesterAssignment(
+  value: unknown,
+): SubjectSemesterAssignment {
+  const raw = toRaw(value);
+  return {
+    semester_id: pick(raw, ["semester_id"]),
+    semester_number: pickNumber(raw, ["semester_number"], Number.NaN) || undefined,
+    semester_name: pick(raw, ["semester_name", "name"], "Semester"),
+    teachers: arr(raw.teachers ?? raw.professors).map(normalizeSubjectAssignedTeacher),
+  };
+}
+
+export function normalizeStudentProgram(value: unknown): StudentProgram {
+  const raw = toRaw(value);
+  const semester = toRaw(raw.semester);
+  return {
+    department_id: pick(raw, ["department_id"]) || undefined,
+    department_name: pick(raw, ["department_name"]) || undefined,
+    department_code: pick(raw, ["department_code"]) || undefined,
+    program: pick(raw, ["program"]) || undefined,
+    current_semester: pickNumber(raw, ["current_semester"], 1),
+    semester: semester.id
+      ? {
+          id: idOf(semester),
+          number: pickNumber(semester, ["number"], 1),
+          name: pick(semester, ["name", "semester_name"], "Semester"),
+          code: pick(semester, ["code"]),
+          academic_year: pick(semester, ["academic_year"], "-"),
+          is_active: bool(semester.is_active, false),
+        }
+      : undefined,
+    subjects: arr(raw.subjects).map((item): StudentProgramSubject => {
+      const subject = toRaw(item);
+      return {
+        id: idOf(subject),
+        code: pick(subject, ["code"]),
+        name: pick(subject, ["name", "course_name"], "Subject"),
+        credits: pickNumber(subject, ["credits"], 3),
+        course_type: pick(subject, ["course_type"], "theoretical"),
+        description: pick(subject, ["description"]) || undefined,
+        syllabus: pick(subject, ["syllabus"]) || undefined,
+        teachers: arr(subject.teachers).map(normalizeSubjectAssignedTeacher),
+      };
+    }),
   };
 }
 

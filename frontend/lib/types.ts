@@ -231,6 +231,7 @@ export interface Course {
   department_name?: string;
   course_type?: CourseType | string;
   description?: string;
+  syllabus?: string;
 }
 
 export interface Subject {
@@ -242,9 +243,54 @@ export interface Subject {
   department_id: string;
   department_name?: string;
   description?: string;
+  syllabus?: string;
   semester_ids: string[];
   eligible_professor_ids: string[];
   created_at?: string;
+}
+
+export interface SubjectAssignedTeacher {
+  id: string;
+  full_name: string;
+  employee_id: string;
+  title?: string;
+}
+
+export interface SubjectSemesterAssignment {
+  semester_id: string;
+  semester_number?: number;
+  semester_name: string;
+  teachers: SubjectAssignedTeacher[];
+}
+
+export interface StudentProgramSemester {
+  id: string;
+  number: number;
+  name: string;
+  code: string;
+  academic_year: string;
+  is_active: boolean;
+}
+
+export interface StudentProgramSubject {
+  id: string;
+  code: string;
+  name: string;
+  credits: number;
+  course_type: string;
+  description?: string;
+  syllabus?: string;
+  teachers: SubjectAssignedTeacher[];
+}
+
+export interface StudentProgram {
+  department_id?: string;
+  department_name?: string;
+  department_code?: string;
+  program?: string;
+  current_semester: number;
+  semester?: StudentProgramSemester;
+  subjects: StudentProgramSubject[];
 }
 
 export interface DepartmentDetail extends Department {

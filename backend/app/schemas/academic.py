@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import datetime, time
 
+from pydantic import Field
+
 from app.schemas.common import ORMModel
 
 
@@ -24,6 +26,43 @@ class CourseOption(ORMModel):
     code: str
     name: str
     department_id: str
+
+
+class StudentProgramSemester(ORMModel):
+    id: str
+    number: int
+    name: str
+    code: str
+    academic_year: str
+    is_active: bool
+
+
+class StudentProgramTeacher(ORMModel):
+    id: str
+    full_name: str
+    employee_id: str
+    title: str | None = None
+
+
+class StudentProgramSubject(ORMModel):
+    id: str
+    code: str
+    name: str
+    credits: int
+    course_type: str
+    description: str | None = None
+    syllabus: str | None = None
+    teachers: list[StudentProgramTeacher] = Field(default_factory=list)
+
+
+class StudentProgramOut(ORMModel):
+    department_id: str | None = None
+    department_name: str | None = None
+    department_code: str | None = None
+    program: str | None = None
+    current_semester: int
+    semester: StudentProgramSemester | None = None
+    subjects: list[StudentProgramSubject] = Field(default_factory=list)
 
 
 class ClassroomOption(ORMModel):

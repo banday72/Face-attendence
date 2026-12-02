@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -26,6 +26,7 @@ class Course(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("departments.id", ondelete="CASCADE"), index=True, nullable=False
     )
     description: Mapped[str | None] = mapped_column(String(500))
+    syllabus: Mapped[str | None] = mapped_column(Text)
     course_type: Mapped[str] = mapped_column(
         String(20), default="theoretical", nullable=False, server_default="theoretical"
     )

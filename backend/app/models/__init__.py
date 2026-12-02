@@ -25,6 +25,7 @@ from app.models.scheduled_export_run import ScheduledExportRun
 from app.models.scheduled_report_export import ScheduledReportExport
 from app.models.semester import Semester
 from app.models.student import Student
+from app.models.subject_assignment import SubjectAssignment
 from app.models.user import User
 
 __all__ = [
@@ -52,6 +53,7 @@ __all__ = [
     "ScheduledReportExport",
     "Semester",
     "Student",
+    "SubjectAssignment",
     "User",
     "class_professors",
     "course_professors",
