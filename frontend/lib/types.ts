@@ -46,6 +46,7 @@ export interface User {
   employee_id?: string;
   program?: string;
   year_level?: number;
+  section?: string;
   title?: string;
   office?: string;
   role: Role;
@@ -79,6 +80,7 @@ export interface StudentOption {
   department_name?: string;
   program?: string;
   year_level?: number;
+  section?: string;
   is_active: boolean;
 }
 
@@ -707,6 +709,7 @@ export interface Profile {
   department_name?: string | null;
   program?: string | null;
   year_level?: number | null;
+  section?: string | null;
   title?: string | null;
   office?: string | null;
 }

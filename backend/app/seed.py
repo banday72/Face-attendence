@@ -187,6 +187,8 @@ def seed_database(db: Session | None = None) -> dict[str, int]:
         _get_or_create_user(session, email="admin@university.edu", password="Admin123!", full_name="System Administrator", role="admin")
         professor_user = _get_or_create_user(session, email="professor@university.edu", password="Professor123!", full_name="Dr. Jane Smith", role="professor")
         second_professor_user = _get_or_create_user(session, email="professor2@university.edu", password="Professor123!", full_name="Dr. Alan Turing", role="professor")
+        professor_user.department_id = cs.id
+        second_professor_user.department_id = cs.id
 
         professors = []
         for user, employee_id, title in [
@@ -219,6 +221,7 @@ def seed_database(db: Session | None = None) -> dict[str, int]:
         ]
         for email, university_id, full_name in student_specs:
             user = _get_or_create_user(session, email=email, password="Student123!", full_name=full_name, role="student")
+            user.department_id = cs.id
             student = session.scalar(select(Student).where(Student.user_id == user.id))
             if student is None:
                 student = Student(

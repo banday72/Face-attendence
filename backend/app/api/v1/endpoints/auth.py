@@ -85,14 +85,9 @@ def _access_token_out(user: User) -> AccessTokenOut:
 def _me_out(db: Session, user: User) -> MeOut:
     student = db.scalar(select(Student).where(Student.user_id == user.id))
     professor = db.scalar(select(Professor).where(Professor.user_id == user.id))
-    department_id = None
-    department_name = None
-    if student and student.department:
-        department_id = student.department_id
-        department_name = student.department.name
-    elif professor and professor.department:
-        department_id = professor.department_id
-        department_name = professor.department.name
+    profile = student or professor
+    department_id = profile.department_id if profile else user.department_id
+    department = db.get(Department, department_id) if department_id else None
     return MeOut(
         id=user.id,
         email=user.email,
@@ -104,9 +99,10 @@ def _me_out(db: Session, user: User) -> MeOut:
         university_id=student.university_id if student else None,
         program=student.program if student else None,
         year_level=student.year_level if student else None,
+        section=student.section if student else None,
         employee_id=professor.employee_id if professor else None,
         department_id=department_id,
-        department_name=department_name,
+        department_name=department.name if department else None,
     )
 
 
@@ -158,6 +154,7 @@ def register(payload: RegisterIn, request: Request, response: Response, db: DB_D
         hashed_password=hash_password(payload.password),
         full_name=payload.full_name,
         role="student",
+        department_id=department.id if department else None,
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -220,6 +217,7 @@ def register_professor(
         hashed_password=hash_password(payload.password),
         full_name=payload.full_name,
         role="professor",
+        department_id=department.id if department else None,
         created_at=now,
         updated_at=now,
     )
@@ -311,6 +309,7 @@ def register_with_invite(
         hashed_password=hash_password(payload.password),
         full_name=invite.full_name,
         role="student",
+        department_id=invite.department_id,
         created_at=now,
         updated_at=now,
     )

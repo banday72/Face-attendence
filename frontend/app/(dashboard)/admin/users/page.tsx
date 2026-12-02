@@ -46,11 +46,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ApiError, api, errorMessage } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { useDebouncedValue, useResource } from "@/lib/hooks";
 import {
   normalizeClass,
   normalizeDepartment,
-  normalizePaginated,
   normalizeSemester,
   normalizeUser,
 } from "@/lib/normalize";
@@ -73,6 +73,7 @@ interface UserForm {
   is_active: boolean;
   program: string;
   year_level: string;
+  section: string;
   title: string;
   office: string;
 }
@@ -92,6 +93,7 @@ function emptyForm(role: Role = "student"): UserForm {
     is_active: true,
     program: "",
     year_level: "",
+    section: "",
     title: "",
     office: "",
   };
@@ -104,6 +106,8 @@ const roleVariant: Record<Role, "purple" | "info" | "warning"> = {
 };
 
 export default function UsersPage() {
+  const { user: currentUser } = useAuth();
+  const isSuperAdmin = currentUser?.role === "admin" && !currentUser.department_id;
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<Role | "">("");
@@ -151,7 +155,10 @@ export default function UsersPage() {
   );
   const resource = useResource(loader, true, JSON.stringify([page, debouncedSearch, roleFilter, semesterFilter]));
   const departmentsLoader = useCallback(
-    () => api.get<unknown>("/departments").then((payload) => normalizePaginated(payload, normalizeDepartment).items),
+    () =>
+      api.getPaginated<Department>("/admin/departments", normalizeDepartment, {
+        query: { page_size: 100 },
+      }).then((payload) => payload.items),
     [],
   );
   const departments = useResource<Department[]>(departmentsLoader);
@@ -196,6 +203,7 @@ export default function UsersPage() {
       is_active: user.is_active,
       program: user.program ?? "",
       year_level: user.year_level ? String(user.year_level) : "",
+      section: user.section ?? "",
       title: user.title ?? "",
       office: user.office ?? "",
     });
@@ -225,6 +233,9 @@ export default function UsersPage() {
       if (form.role === "professor" && !form.employee_id.trim()) {
         nextErrors.employee_id = "Employee ID is required for professors.";
       }
+      if (form.role === "admin" && !form.department_id) {
+        nextErrors.department_id = "Choose the department this admin will manage.";
+      }
     }
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
@@ -248,6 +259,7 @@ export default function UsersPage() {
         if (form.university_id.trim()) payload.university_id = form.university_id.trim();
         if (form.program.trim()) payload.program = form.program.trim();
         if (form.year_level) payload.year_level = Number(form.year_level);
+        if (form.section.trim()) payload.section = form.section.trim();
         if (!editing && form.class_id) payload.class_id = form.class_id;
       }
       if (form.role === "professor") {
@@ -261,7 +273,13 @@ export default function UsersPage() {
         toast.success("User updated");
       } else {
         await api.post("/admin/users", payload);
-        toast.success(form.role === "professor" ? "Professor account created" : "Student account created");
+        toast.success(
+          form.role === "admin"
+            ? "Department admin account created"
+            : form.role === "professor"
+              ? "Professor account created"
+              : "Student account created",
+        );
       }
       setDialogOpen(false);
       resource.reload();
@@ -340,6 +358,11 @@ export default function UsersPage() {
             <Button variant="outline" onClick={() => openRegistrationLink("professor")}>
               <Link2 /> Professor link
             </Button>
+            {isSuperAdmin && (
+              <Button variant="outline" onClick={() => openCreate("admin")}>
+                <Plus /> Add admin
+              </Button>
+            )}
             <Button variant="outline" onClick={() => openCreate("professor")}>
               <Plus /> Add professor
             </Button>
@@ -506,10 +529,18 @@ export default function UsersPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {editing ? "Edit user" : form.role === "professor" ? "Add professor" : "Add student"}
+              {editing
+                ? "Edit user"
+                : form.role === "admin"
+                  ? "Add department admin"
+                  : form.role === "professor"
+                    ? "Add professor"
+                    : "Add student"}
             </DialogTitle>
             <DialogDescription>
-              Student and professor profiles are created with their accounts. Passwords can be reset later from the row menu.
+              {form.role === "admin" && !editing
+                ? "The admin can manage only the selected department."
+                : "Student and professor profiles are created with their accounts. Passwords can be reset later from the row menu."}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2" noValidate>
@@ -525,6 +556,7 @@ export default function UsersPage() {
                 <SelectContent>
                   <SelectItem value="student">Student</SelectItem>
                   <SelectItem value="professor">Professor</SelectItem>
+                  {isSuperAdmin && <SelectItem value="admin">Department admin</SelectItem>}
                 </SelectContent>
               </Select>
             </FormField>
@@ -575,6 +607,14 @@ export default function UsersPage() {
                     max={8}
                     value={form.year_level}
                     onChange={(event) => setForm((current) => ({ ...current, year_level: event.target.value }))}
+                  />
+                </FormField>
+                <FormField label="Section" htmlFor="user-section" error={fieldErrors.section}>
+                  <Input
+                    id="user-section"
+                    value={form.section}
+                    onChange={(event) => setForm((current) => ({ ...current, section: event.target.value }))}
+                    placeholder="e.g. A"
                   />
                 </FormField>
                 {!editing && (
@@ -629,7 +669,7 @@ export default function UsersPage() {
                   </>
                 )}
               </>
-            ) : (
+            ) : form.role === "professor" ? (
               <>
                 <FormField label="Employee ID" htmlFor="user-eid" required={!editing} error={fieldErrors.employee_id}>
                   <Input
@@ -654,8 +694,8 @@ export default function UsersPage() {
                   />
                 </FormField>
               </>
-            )}
-            <FormField label="Department" htmlFor="user-department">
+            ) : null}
+            <FormField label="Department" htmlFor="user-department" required={form.role === "admin"} error={fieldErrors.department_id}>
               <Select
                 value={form.department_id || "none"}
                 onValueChange={(value) =>

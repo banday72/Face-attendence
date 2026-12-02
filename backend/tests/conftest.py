@@ -83,6 +83,7 @@ def create_user(
     university_id: str | None = None,
     employee_id: str | None = None,
     department_id: str | None = None,
+    section: str | None = None,
 ) -> User:
     user = User(
         id=new_uuid(),
@@ -90,6 +91,7 @@ def create_user(
         hashed_password=hash_password(password),
         full_name=full_name,
         role=role,
+        department_id=department_id,
         is_active=True,
         created_at=utcnow(),
         updated_at=utcnow(),
@@ -103,6 +105,7 @@ def create_user(
                 user_id=user.id,
                 university_id=university_id or email.split("@")[0].upper(),
                 department_id=department_id,
+                section=section,
                 created_at=utcnow(),
                 updated_at=utcnow(),
             )

@@ -230,6 +230,13 @@ export default function StudentProfilePage() {
                         }}
                       />
                     </FormField>
+                    <FormField
+                      label="Section"
+                      htmlFor="profile-section"
+                      hint="Managed by your administrator."
+                    >
+                      <Input id="profile-section" value={data.section ?? ""} disabled />
+                    </FormField>
                   </div>
                   {formError ? (
                     <p className="rounded-md border border-destructive/25 bg-destructive/5 p-3 text-sm text-destructive">

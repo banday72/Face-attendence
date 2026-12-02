@@ -4,7 +4,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import AttendanceRecord, AuditLog, RefreshToken, Student, User
+from app.models import (
+    AttendanceRecord,
+    AuditLog,
+    Class_,
+    Course,
+    Department,
+    RefreshToken,
+    Student,
+    User,
+)
 from app.utils.uuid import new_uuid, utcnow
 from tests.conftest import (
     create_academic_data,
@@ -260,3 +269,193 @@ def test_admin_alerts_include_low_attendance_students(client: TestClient, db_ses
     assert response.status_code == 200, response.text
     titles = [alert["title"] for alert in response.json()["items"]]
     assert any("Low attendance" in title for title in titles)
+
+
+def test_department_admin_is_scoped_and_can_manage_sections(
+    client: TestClient, db_session: Session
+) -> None:
+    data = create_academic_data(db_session)
+    department_id = str(data["department"].id)
+    other_department = Department(
+        id=new_uuid(), name="Business", code="BUS", created_at=utcnow(), updated_at=utcnow()
+    )
+    db_session.add(other_department)
+    db_session.flush()
+    other_student = create_user(
+        db_session,
+        email="business.student@university.edu",
+        password="Student123!",
+        role="student",
+        full_name="Business Student",
+        university_id="BUS-001",
+        department_id=other_department.id,
+        section="C",
+    )
+    create_user(
+        db_session,
+        email="super@university.edu",
+        password="Admin123!",
+        role="admin",
+        full_name="Super Admin",
+    )
+    super_headers = login_headers(client, "super@university.edu", "Admin123!")
+
+    created_admin = client.post(
+        "/api/v1/admin/users",
+        headers=super_headers,
+        json={
+            "email": "dept.admin@university.edu",
+            "password": "Admin123!",
+            "full_name": "Department Admin",
+            "role": "admin",
+            "department_id": department_id,
+        },
+    )
+    assert created_admin.status_code == 201, created_admin.text
+    assert created_admin.json()["department_id"] == department_id
+    unassign_department = client.patch(
+        f"/api/v1/admin/users/{created_admin.json()['id']}",
+        headers=super_headers,
+        json={"department_id": None},
+    )
+    assert unassign_department.status_code == 422
+    delete_department_with_admin = client.delete(
+        f"/api/v1/admin/departments/{department_id}",
+        headers=super_headers,
+    )
+    assert delete_department_with_admin.status_code == 409
+    missing_admin_department = client.post(
+        "/api/v1/admin/users",
+        headers=super_headers,
+        json={
+            "email": "unscoped.admin@university.edu",
+            "password": "Admin123!",
+            "full_name": "Unscoped Admin",
+            "role": "admin",
+        },
+    )
+    assert missing_admin_department.status_code == 422
+
+    headers = login_headers(client, "dept.admin@university.edu", "Admin123!")
+    admin_profile = client.get("/api/v1/auth/me", headers=headers)
+    assert admin_profile.status_code == 200
+    assert admin_profile.json()["department_id"] == department_id
+    departments = client.get("/api/v1/admin/departments", headers=headers)
+    assert departments.status_code == 200
+    assert [item["id"] for item in departments.json()["items"]] == [department_id]
+
+    users = client.get("/api/v1/admin/users", headers=headers, params={"page_size": 100})
+    assert users.status_code == 200
+    assert other_student.id not in {item["id"] for item in users.json()["items"]}
+
+    hidden_user = client.get(f"/api/v1/admin/users/{other_student.id}", headers=headers)
+    assert hidden_user.status_code == 403
+
+    cross_department = client.get(
+        "/api/v1/admin/students",
+        headers=headers,
+        params={"department_id": str(other_department.id)},
+    )
+    assert cross_department.status_code == 403
+
+    other_course = Course(
+        id=new_uuid(),
+        code="BUS101",
+        name="Business",
+        credits=3,
+        department_id=other_department.id,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    other_class = Class_(
+        id=new_uuid(),
+        course_id=other_course.id,
+        department_id=other_department.id,
+        section="C",
+        term="Fall-2026",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    db_session.add_all([other_course, other_class])
+    db_session.flush()
+    subjects = client.get("/api/v1/admin/subjects", headers=headers, params={"page_size": 100})
+    assert subjects.status_code == 200
+    assert other_course.id not in {item["id"] for item in subjects.json()["items"]}
+    hidden_subject = client.get(f"/api/v1/admin/subjects/{other_course.id}", headers=headers)
+    assert hidden_subject.status_code == 403
+    hidden_department_details = client.get(
+        f"/api/v1/admin/departments/{other_department.id}/details", headers=headers
+    )
+    assert hidden_department_details.status_code == 403
+    cross_department_timetable = client.get(
+        "/api/v1/admin/timetable",
+        headers=headers,
+        params={"department_id": str(other_department.id)},
+    )
+    assert cross_department_timetable.status_code == 403
+    cross_department_schedule = client.post(
+        "/api/v1/admin/schedules/check-conflicts",
+        headers=headers,
+        json={
+            "class_id": other_class.id,
+            "days_of_week": [0],
+            "start_time": "09:00",
+            "end_time": "10:00",
+        },
+    )
+    assert cross_department_schedule.status_code == 403
+    global_classroom_update = client.patch(
+        f"/api/v1/admin/classrooms/{data['classroom'].id}",
+        headers=headers,
+        json={"name": "Shared Room"},
+    )
+    assert global_classroom_update.status_code == 403
+
+    forbidden_admin = client.post(
+        "/api/v1/admin/users",
+        headers=headers,
+        json={
+            "email": "another.admin@university.edu",
+            "password": "Admin123!",
+            "full_name": "Another Admin",
+            "role": "admin",
+            "department_id": department_id,
+        },
+    )
+    assert forbidden_admin.status_code == 403
+
+    student_response = client.post(
+        "/api/v1/admin/users",
+        headers=headers,
+        json={
+            "email": "scoped.student@university.edu",
+            "password": "Student123!",
+            "full_name": "Scoped Student",
+            "role": "student",
+            "university_id": "SCP-001",
+            "year_level": 2,
+            "section": "B",
+        },
+    )
+    assert student_response.status_code == 201, student_response.text
+    assert student_response.json()["department_id"] == department_id
+    assert student_response.json()["section"] == "B"
+
+    student_headers = login_headers(client, "scoped.student@university.edu", "Student123!")
+    profile = client.get("/api/v1/me/profile", headers=student_headers)
+    assert profile.status_code == 200
+    assert profile.json()["section"] == "B"
+    auth_profile = client.get("/api/v1/auth/me", headers=student_headers)
+    assert auth_profile.status_code == 200
+    assert auth_profile.json()["section"] == "B"
+
+    cannot_change_section = client.patch(
+        "/api/v1/me/profile",
+        headers=student_headers,
+        json={"section": "C"},
+    )
+    assert cannot_change_section.status_code == 422
+
+    dashboard = client.get("/api/v1/admin/dashboard", headers=headers)
+    assert dashboard.status_code == 200
+    assert dashboard.json()["counts"]["departments"] == 1

@@ -145,6 +145,7 @@ class UserCreate(StrictModel):
     department_id: str | None = None
     program: str | None = Field(default=None, max_length=120)
     year_level: int | None = Field(default=None, ge=1, le=8)
+    section: str | None = Field(default=None, max_length=30)
     title: str | None = Field(default=None, max_length=50)
     office: str | None = Field(default=None, max_length=80)
 
@@ -167,6 +168,12 @@ class UserCreate(StrictModel):
             raise ValueError("employee_id is required for professors")
         return value
 
+    @model_validator(mode="after")
+    def department_required_for_admins(self) -> UserCreate:
+        if self.role == "admin" and not self.department_id:
+            raise ValueError("department_id is required for department administrators")
+        return self
+
 
 class UserUpdate(StrictModel):
     email: EmailStr | None = None
@@ -179,6 +186,7 @@ class UserUpdate(StrictModel):
     employee_id: str | None = Field(default=None, max_length=50)
     program: str | None = Field(default=None, max_length=120)
     year_level: int | None = Field(default=None, ge=1, le=8)
+    section: str | None = Field(default=None, max_length=30)
     title: str | None = Field(default=None, max_length=50)
     office: str | None = Field(default=None, max_length=80)
 
@@ -237,6 +245,7 @@ class UserAdminOut(UserOut):
     employee_id: str | None = None
     program: str | None = None
     year_level: int | None = None
+    section: str | None = None
     title: str | None = None
     office: str | None = None
 
@@ -378,6 +387,7 @@ class StudentOptionOut(ORMModel):
     department_name: str | None = None
     program: str | None = None
     year_level: int | None = None
+    section: str | None = None
     is_active: bool
 
 

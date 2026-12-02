@@ -98,6 +98,40 @@ from app.utils.uuid import new_uuid, utcnow
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 
+def _scope_id(actor: User) -> str | None:
+    return actor.department_id
+
+
+def _require_super_admin(actor: User) -> None:
+    if actor.department_id:
+        raise AppError(403, "forbidden", "Super administrator access is required")
+
+
+def _assert_department_access(actor: User, department_id: str | None) -> None:
+    scope = _scope_id(actor)
+    if scope and department_id != scope:
+        raise AppError(403, "forbidden", "You can only access your assigned department")
+
+
+def _effective_department(actor: User, requested: str | None) -> str | None:
+    scope = _scope_id(actor)
+    if scope is None:
+        return requested
+    if requested and requested != scope:
+        raise AppError(403, "forbidden", "You can only access your assigned department")
+    return scope
+
+
+def _assert_user_access(actor: User, user: User) -> None:
+    scope = _scope_id(actor)
+    if scope is None:
+        return
+    if user.department_id != scope:
+        raise AppError(403, "forbidden", "You can only access users in your department")
+    if user.role == "admin" and user.id != actor.id:
+        raise AppError(403, "forbidden", "Department admins cannot manage other administrators")
+
+
 def _get_or_404(db: Session, model: Any, entity_id: str, label: str) -> Any:
     entity = db.get(model, entity_id)
     if entity is None:
@@ -154,12 +188,15 @@ def _user_out(db: Session, user: User) -> UserAdminOut:
         is_active=user.is_active,
         phone=user.phone,
         created_at=user.created_at,
-        department_id=profile.department_id if profile else None,
-        department_name=_department_name(db, profile.department_id if profile else None),
+        department_id=profile.department_id if profile else user.department_id,
+        department_name=_department_name(
+            db, profile.department_id if profile else user.department_id
+        ),
         university_id=student.university_id if student else None,
         employee_id=professor.employee_id if professor else None,
         program=student.program if student else None,
         year_level=student.year_level if student else None,
+        section=student.section if student else None,
         title=professor.title if professor else None,
         office=professor.office if professor else None,
     )
@@ -205,6 +242,7 @@ def _student_option_out(db: Session, student: Student) -> StudentOptionOut:
         department_name=_department_name(db, student.department_id),
         program=student.program,
         year_level=student.year_level,
+        section=student.section,
         is_active=student.user.is_active,
     )
 
@@ -323,30 +361,56 @@ def _class_professor_out(db: Session, class_: Class_, professor: Professor, assi
 
 
 @router.get("/dashboard", response_model=DashboardOut)
-def dashboard(db: DB_Dependency) -> DashboardOut:
+def dashboard(db: DB_Dependency, actor: User = Depends(require_admin)) -> DashboardOut:
+    scope = _scope_id(actor)
+
+    def count(model: Any, *conditions: Any) -> int:
+        query = select(func.count()).select_from(model)
+        if conditions:
+            query = query.where(*conditions)
+        return int(db.scalar(query) or 0)
+
     counts = {
-        "users": int(db.scalar(select(func.count()).select_from(User)) or 0),
-        "students": int(db.scalar(select(func.count()).select_from(Student)) or 0),
-        "professors": int(db.scalar(select(func.count()).select_from(Professor)) or 0),
-        "departments": int(db.scalar(select(func.count()).select_from(Department)) or 0),
-        "courses": int(db.scalar(select(func.count()).select_from(Course)) or 0),
-        "classes": int(db.scalar(select(func.count()).select_from(Class_)) or 0),
-        "sessions": int(db.scalar(select(func.count()).select_from(AttendanceSession)) or 0),
-        "active_sessions": int(
-            db.scalar(select(func.count()).select_from(AttendanceSession).where(AttendanceSession.status == "active"))
-            or 0
-        ),
-        "attendance_records": int(db.scalar(select(func.count()).select_from(AttendanceRecord)) or 0),
+        "users": count(User, User.department_id == scope) if scope else count(User),
+        "students": count(Student, Student.department_id == scope) if scope else count(Student),
+        "professors": count(Professor, Professor.department_id == scope)
+        if scope
+        else count(Professor),
+        "departments": count(Department, Department.id == scope) if scope else count(Department),
+        "courses": count(Course, Course.department_id == scope) if scope else count(Course),
+        "classes": count(Class_, Class_.department_id == scope) if scope else count(Class_),
     }
-    total = counts["attendance_records"]
-    attended = int(
-        db.scalar(
-            select(func.count())
-            .select_from(AttendanceRecord)
-            .where(AttendanceRecord.status.in_(["present", "late"]))
-        )
-        or 0
+    session_query = select(func.count()).select_from(AttendanceSession)
+    active_query = select(func.count()).select_from(AttendanceSession).where(
+        AttendanceSession.status == "active"
     )
+    record_query = select(func.count()).select_from(AttendanceRecord)
+    attended_query = (
+        select(func.count())
+        .select_from(AttendanceRecord)
+        .where(AttendanceRecord.status.in_(["present", "late"]))
+    )
+    if scope:
+        scoped_sessions = (
+            select(AttendanceSession.id)
+            .join(Class_, Class_.id == AttendanceSession.class_id)
+            .where(Class_.department_id == scope)
+        )
+        scoped_records = (
+            select(AttendanceRecord.id)
+            .join(AttendanceSession, AttendanceSession.id == AttendanceRecord.session_id)
+            .join(Class_, Class_.id == AttendanceSession.class_id)
+            .where(Class_.department_id == scope)
+        )
+        session_query = session_query.where(AttendanceSession.id.in_(scoped_sessions))
+        active_query = active_query.where(AttendanceSession.id.in_(scoped_sessions))
+        record_query = record_query.where(AttendanceRecord.id.in_(scoped_records))
+        attended_query = attended_query.where(AttendanceRecord.id.in_(scoped_records))
+    counts["sessions"] = int(db.scalar(session_query) or 0)
+    counts["active_sessions"] = int(db.scalar(active_query) or 0)
+    counts["attendance_records"] = int(db.scalar(record_query) or 0)
+    total = counts["attendance_records"]
+    attended = int(db.scalar(attended_query) or 0)
     return DashboardOut(
         counts=counts,
         attendance={
@@ -358,11 +422,11 @@ def dashboard(db: DB_Dependency) -> DashboardOut:
 
 
 @router.get("/alerts", response_model=AlertsOut)
-def alerts(db: DB_Dependency) -> AlertsOut:
+def alerts(db: DB_Dependency, actor: User = Depends(require_admin)) -> AlertsOut:
     now = utcnow()
     items: list[AlertOut] = []
     attended_case = case((AttendanceRecord.status.in_(["present", "late"]), 1), else_=0)
-    low_attendance = db.execute(
+    attendance_query = (
         select(
             Student.id,
             User.full_name,
@@ -372,7 +436,11 @@ def alerts(db: DB_Dependency) -> AlertsOut:
         )
         .join(User, User.id == Student.user_id)
         .join(AttendanceRecord, AttendanceRecord.student_id == Student.id)
-        .group_by(Student.id, User.full_name, User.email)
+    )
+    if actor.department_id:
+        attendance_query = attendance_query.where(Student.department_id == actor.department_id)
+    low_attendance = db.execute(
+        attendance_query.group_by(Student.id, User.full_name, User.email)
         .having(func.count(AttendanceRecord.id) >= 3)
         .having(func.sum(attended_case) * 1.0 / func.count(AttendanceRecord.id) < 0.75)
         .order_by(func.count(AttendanceRecord.id).desc())
@@ -391,14 +459,16 @@ def alerts(db: DB_Dependency) -> AlertsOut:
             )
         )
 
+    session_query = select(AttendanceSession).where(
+        AttendanceSession.status == "active",
+        or_(AttendanceSession.current_qr_hash.is_(None), AttendanceSession.ends_at < now),
+    )
+    if actor.department_id:
+        session_query = session_query.join(
+            Class_, Class_.id == AttendanceSession.class_id
+        ).where(Class_.department_id == actor.department_id)
     sessions = db.scalars(
-        select(AttendanceSession)
-        .where(
-            AttendanceSession.status == "active",
-            or_(AttendanceSession.current_qr_hash.is_(None), AttendanceSession.ends_at < now),
-        )
-        .order_by(AttendanceSession.starts_at.desc())
-        .limit(5)
+        session_query.order_by(AttendanceSession.starts_at.desc()).limit(5)
     ).all()
     for session in sessions:
         overdue = session.ends_at < now
@@ -423,6 +493,7 @@ def alerts(db: DB_Dependency) -> AlertsOut:
 @router.get("/departments", response_model=Page[DepartmentOut])
 def list_departments(
     db: DB_Dependency,
+    actor: User = Depends(require_admin),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     search: str | None = Query(None, max_length=100),
@@ -430,6 +501,8 @@ def list_departments(
     sort_order: Literal["asc", "desc"] = "asc",
 ) -> Page[DepartmentOut]:
     query = select(Department)
+    if actor.department_id:
+        query = query.where(Department.id == actor.department_id)
     if search:
         pattern = f"%{search}%"
         query = query.where(or_(Department.name.ilike(pattern), Department.code.ilike(pattern)))
@@ -441,6 +514,7 @@ def list_departments(
 def create_department(
     payload: DepartmentCreate, request: Request, db: DB_Dependency, actor: User = Depends(require_admin)
 ) -> Department:
+    _require_super_admin(actor)
     _check_unique(db, Department, Department.name, payload.name, "Department name")
     _check_unique(db, Department, Department.code, payload.code, "Department code")
     department = Department(
@@ -469,7 +543,10 @@ def create_department(
 
 
 @router.get("/departments/{department_id}", response_model=DepartmentOut)
-def get_department(department_id: str, db: DB_Dependency) -> Department:
+def get_department(
+    department_id: str, db: DB_Dependency, actor: User = Depends(require_admin)
+) -> Department:
+    _assert_department_access(actor, department_id)
     return _get_or_404(db, Department, department_id, "Department")
 
 
@@ -482,6 +559,7 @@ def update_department(
     actor: User = Depends(require_admin),
 ) -> Department:
     department = _get_or_404(db, Department, department_id, "Department")
+    _assert_department_access(actor, department.id)
     if payload.name:
         _check_unique(db, Department, Department.name, payload.name, "Department name", department_id)
     if payload.code:
@@ -509,7 +587,18 @@ def delete_department(
     db: DB_Dependency,
     actor: User = Depends(require_admin),
 ) -> Response:
+    _require_super_admin(actor)
     department = _get_or_404(db, Department, department_id, "Department")
+    administrator_count = int(
+        db.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(User.department_id == department_id, User.role == "admin")
+        )
+        or 0
+    )
+    if administrator_count:
+        raise AppError(409, "conflict", "Department has assigned administrators and cannot be deleted")
     department_program_service.delete_department_semesters(db, department_id)
     write_audit_log(
         db,
@@ -532,6 +621,7 @@ def delete_department(
 @router.get("/semesters", response_model=Page[SemesterOut])
 def list_semesters(
     db: DB_Dependency,
+    actor: User = Depends(require_admin),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     search: str | None = Query(None, max_length=100),
@@ -541,6 +631,7 @@ def list_semesters(
     sort_order: Literal["asc", "desc"] = "desc",
 ) -> Page[SemesterOut]:
     params = pagination(page, page_size, sort_by, sort_order)
+    department_id = _effective_department(actor, department_id)
     query = select(Semester)
     if search:
         pattern = f"%{search}%"
@@ -570,13 +661,14 @@ def list_semesters(
 def create_semester(
     payload: SemesterCreate, request: Request, db: DB_Dependency, actor: User = Depends(require_admin)
 ) -> SemesterOut:
+    department_id = _effective_department(actor, payload.department_id)
     _check_unique(db, Semester, Semester.name, payload.name, "Semester name")
     _check_unique(db, Semester, Semester.code, payload.code, "Semester code")
-    if payload.department_id:
-        _get_or_404(db, Department, payload.department_id, "Department")
+    if department_id:
+        _get_or_404(db, Department, department_id, "Department")
         if payload.number is None:
             raise AppError(400, "bad_request", "Department semester number is required")
-        if department_program_service.semester_slot_exists(db, payload.department_id, payload.number):
+        if department_program_service.semester_slot_exists(db, department_id, payload.number):
             raise AppError(409, "conflict", "This department semester already exists")
     semester = Semester(
         id=new_uuid(),
@@ -585,7 +677,7 @@ def create_semester(
         number=payload.number,
         academic_year=payload.academic_year,
         session=payload.session,
-        department_id=payload.department_id,
+        department_id=department_id,
         program=payload.program,
         start_date=payload.start_date,
         end_date=payload.end_date,
@@ -614,8 +706,12 @@ def create_semester(
 
 
 @router.get("/semesters/{semester_id}", response_model=SemesterOut)
-def get_semester(semester_id: str, db: DB_Dependency) -> SemesterOut:
-    return _semester_out(db, _get_or_404(db, Semester, semester_id, "Semester"))
+def get_semester(
+    semester_id: str, db: DB_Dependency, actor: User = Depends(require_admin)
+) -> SemesterOut:
+    semester = _get_or_404(db, Semester, semester_id, "Semester")
+    _assert_department_access(actor, semester.department_id)
+    return _semester_out(db, semester)
 
 
 @router.patch("/semesters/{semester_id}", response_model=SemesterOut)
@@ -627,7 +723,10 @@ def update_semester(
     actor: User = Depends(require_admin),
 ) -> SemesterOut:
     semester = _get_or_404(db, Semester, semester_id, "Semester")
+    _assert_department_access(actor, semester.department_id)
     updates = payload.model_dump(exclude_unset=True)
+    if "department_id" in updates:
+        updates["department_id"] = _effective_department(actor, updates["department_id"])
     if updates.get("name"):
         _check_unique(db, Semester, Semester.name, updates["name"], "Semester name", semester_id)
     if updates.get("code"):
@@ -670,6 +769,7 @@ def delete_semester(
     semester_id: str, request: Request, db: DB_Dependency, actor: User = Depends(require_admin)
 ) -> Response:
     semester = _get_or_404(db, Semester, semester_id, "Semester")
+    _assert_department_access(actor, semester.department_id)
     if semester.department_id and semester.number and 1 <= semester.number <= 8:
         raise AppError(409, "conflict", "The 8 department semester slots cannot be deleted")
     class_count = int(
@@ -694,6 +794,7 @@ def delete_semester(
 @router.get("/users", response_model=Page[UserAdminOut])
 def list_users(
     db: DB_Dependency,
+    actor: User = Depends(require_admin),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     role: Literal["admin", "professor", "student"] | None = None,
@@ -706,6 +807,11 @@ def list_users(
 ) -> Page[UserAdminOut]:
     params = pagination(page, page_size, sort_by, sort_order)
     query = select(User)
+    if actor.department_id:
+        query = query.where(
+            User.department_id == actor.department_id,
+            User.role != "admin",
+        )
     if role:
         query = query.where(User.role == role)
     if is_active is not None:
@@ -738,19 +844,30 @@ def list_users(
 def _create_user_record(
     db: Session, payload: UserCreate, actor: User, request: Request
 ) -> User:
+    if actor.department_id:
+        if payload.role == "admin":
+            raise AppError(403, "forbidden", "Department admins cannot create administrators")
+        if payload.department_id and payload.department_id != actor.department_id:
+            raise AppError(403, "forbidden", "You can only create users in your department")
+    department_id = _effective_department(actor, payload.department_id)
+    if payload.role == "admin" and department_id is None:
+        raise AppError(422, "validation_error", "A department is required for department administrators")
     email = str(payload.email).lower()
     _check_unique(db, User, User.email, email, "Email")
     if payload.role == "student":
         _check_unique(db, Student, Student.university_id, payload.university_id, "University ID")
     if payload.role == "professor":
         _check_unique(db, Professor, Professor.employee_id, payload.employee_id, "Employee ID")
-    if payload.department_id:
-        _get_or_404(db, Department, payload.department_id, "Department")
+    if department_id:
+        _get_or_404(db, Department, department_id, "Department")
     class_ = None
     if payload.class_id:
         if payload.role != "student":
             raise AppError(400, "bad_request", "class_id is only valid for students")
         class_ = _get_or_404(db, Class_, payload.class_id, "Class")
+        _assert_department_access(actor, class_.department_id)
+        if department_id and class_.department_id != department_id:
+            raise AppError(400, "bad_request", "Class belongs to a different department")
 
     user = User(
         id=new_uuid(),
@@ -758,6 +875,7 @@ def _create_user_record(
         hashed_password=hash_password(payload.password),
         full_name=payload.full_name,
         role=payload.role,
+        department_id=department_id,
         phone=payload.phone,
         created_at=utcnow(),
         updated_at=utcnow(),
@@ -770,9 +888,10 @@ def _create_user_record(
             id=new_uuid(),
             user_id=user.id,
             university_id=payload.university_id,
-            department_id=payload.department_id,
+            department_id=department_id,
             program=payload.program,
             year_level=payload.year_level,
+            section=payload.section,
             created_at=utcnow(),
             updated_at=utcnow(),
         )
@@ -783,7 +902,7 @@ def _create_user_record(
                 id=new_uuid(),
                 user_id=user.id,
                 employee_id=payload.employee_id,
-                department_id=payload.department_id,
+                department_id=department_id,
                 title=payload.title,
                 office=payload.office,
                 created_at=utcnow(),
@@ -858,13 +977,17 @@ def _invite_out(db: Session, invite: RegistrationInvite) -> InviteOut:
 @router.get("/invites", response_model=Page[InviteOut])
 def list_invites(
     db: DB_Dependency,
+    actor: User = Depends(require_admin),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     sort_by: Literal["created_at", "expires_at", "full_name", "email"] = "created_at",
     sort_order: Literal["asc", "desc"] = "desc",
 ) -> Page[InviteOut]:
     params = pagination(page, page_size, sort_by, sort_order)
-    query = apply_sort(select(RegistrationInvite), getattr(RegistrationInvite, sort_by), params)
+    query = select(RegistrationInvite)
+    if actor.department_id:
+        query = query.where(RegistrationInvite.department_id == actor.department_id)
+    query = apply_sort(query, getattr(RegistrationInvite, sort_by), params)
     result = paginate(db, query, params)
     return Page[InviteOut](
         items=[_invite_out(db, invite) for invite in result.items],
@@ -882,8 +1005,9 @@ def create_invite(
     email = str(payload.email).lower()
     _check_unique(db, User, User.email, email, "Email")
     _check_unique(db, Student, Student.university_id, payload.university_id, "University ID")
-    if payload.department_id:
-        _get_or_404(db, Department, payload.department_id, "Department")
+    department_id = _effective_department(actor, payload.department_id)
+    if department_id:
+        _get_or_404(db, Department, department_id, "Department")
 
     now = utcnow()
     active = db.scalar(
@@ -907,7 +1031,7 @@ def create_invite(
         full_name=payload.full_name,
         email=email,
         university_id=payload.university_id,
-        department_id=payload.department_id,
+        department_id=department_id,
         program=payload.program,
         year_level=payload.year_level,
         expires_at=now + timedelta(days=settings.invite_ttl_days),
@@ -937,6 +1061,7 @@ def revoke_invite(
     invite_id: str, request: Request, db: DB_Dependency, actor: User = Depends(require_admin)
 ) -> InviteOut:
     invite = _get_or_404(db, RegistrationInvite, invite_id, "Invite")
+    _assert_department_access(actor, invite.department_id)
     if invite.used_at is not None:
         raise AppError(409, "conflict", "A used invite cannot be revoked")
     if invite.revoked_at is None:
@@ -974,7 +1099,9 @@ _BULK_PASSWORD_MASK = "********"
 _BULK_PREVIEW_SAMPLE_LIMIT = 10
 
 
-def _parse_bulk_csv(db: Session, raw: bytes) -> tuple[list[tuple[int, UserCreate]], list[BulkImportError], int]:
+def _parse_bulk_csv(
+    db: Session, raw: bytes, actor: User | None = None
+) -> tuple[list[tuple[int, UserCreate]], list[BulkImportError], int]:
     if len(raw) > 2_000_000:
         raise AppError(413, "validation_error", "CSV file exceeds the 2 MB limit")
     try:
@@ -1003,17 +1130,22 @@ def _parse_bulk_csv(db: Session, raw: bytes) -> tuple[list[tuple[int, UserCreate
         try:
             department = values.pop("department", None)
             if department and not values.get("department_id"):
-                department_row = db.scalar(
-                    select(Department).where(
-                        or_(
-                            func.lower(Department.name) == department.lower(),
-                            func.lower(Department.code) == department.lower(),
-                        )
+                department_query = select(Department).where(
+                    or_(
+                        func.lower(Department.name) == department.lower(),
+                        func.lower(Department.code) == department.lower(),
                     )
                 )
+                if actor and actor.department_id:
+                    department_query = department_query.where(
+                        Department.id == actor.department_id
+                    )
+                department_row = db.scalar(department_query)
                 if department_row is None:
                     raise AppError(422, "validation_error", f"Department '{department}' was not found")
                 values["department_id"] = department_row.id
+            if actor and actor.department_id:
+                values["department_id"] = actor.department_id
             if "year_level" in values:
                 try:
                     values["year_level"] = int(values["year_level"])
@@ -1079,9 +1211,11 @@ def bulk_import_template() -> Response:
 
 @router.post("/users/bulk/preview", response_model=BulkImportPreviewOut)
 async def preview_bulk_import(
-    db: DB_Dependency, file: UploadFile = File(...)
+    db: DB_Dependency,
+    actor: User = Depends(require_admin),
+    file: UploadFile = File(...),
 ) -> BulkImportPreviewOut:
-    payloads, errors, total = _parse_bulk_csv(db, await file.read())
+    payloads, errors, total = _parse_bulk_csv(db, await file.read(), actor)
     return BulkImportPreviewOut(
         total=total,
         valid=len(payloads),
@@ -1093,13 +1227,19 @@ async def preview_bulk_import(
 @router.get("/users/bulk/uploads", response_model=Page[BulkImportUploadOut])
 def list_bulk_import_uploads(
     db: DB_Dependency,
+    actor: User = Depends(require_admin),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     sort_by: Literal["filename", "total", "created", "failed", "created_at"] = "created_at",
     sort_order: Literal["asc", "desc"] = "desc",
 ) -> Page[BulkImportUploadOut]:
     params = pagination(page, page_size, sort_by, sort_order)
-    query = apply_sort(select(BulkImportUpload), getattr(BulkImportUpload, sort_by), params)
+    query = select(BulkImportUpload)
+    if actor.department_id:
+        query = query.join(User, User.id == BulkImportUpload.actor_user_id).where(
+            User.department_id == actor.department_id
+        )
+    query = apply_sort(query, getattr(BulkImportUpload, sort_by), params)
     result = paginate(db, query, params)
     return Page[BulkImportUploadOut](
         items=[_bulk_upload_out(db, upload) for upload in result.items],
@@ -1111,8 +1251,12 @@ def list_bulk_import_uploads(
 
 
 @router.get("/users/bulk/uploads/{upload_id}/errors.csv")
-def bulk_import_errors_csv(upload_id: str, db: DB_Dependency) -> Response:
+def bulk_import_errors_csv(
+    upload_id: str, db: DB_Dependency, actor: User = Depends(require_admin)
+) -> Response:
     upload = _get_or_404(db, BulkImportUpload, upload_id, "Bulk import upload")
+    uploader = db.get(User, upload.actor_user_id) if upload.actor_user_id else None
+    _assert_department_access(actor, uploader.department_id if uploader else None)
     output = io.StringIO()
     writer = csv.writer(output, lineterminator="\n")
     writer.writerow(["row", "email", "error"])
@@ -1133,7 +1277,7 @@ async def bulk_import_users(
     actor: User = Depends(require_admin),
 ) -> BulkImportResult:
     actor_id = actor.id
-    payloads, parse_errors, total = _parse_bulk_csv(db, await file.read())
+    payloads, parse_errors, total = _parse_bulk_csv(db, await file.read(), actor)
     errors = list(parse_errors)
     created = 0
     for row_number, payload in payloads:
@@ -1174,8 +1318,12 @@ async def bulk_import_users(
 
 
 @router.get("/users/{user_id}", response_model=UserAdminOut)
-def get_user(user_id: str, db: DB_Dependency) -> UserAdminOut:
-    return _user_out(db, _get_or_404(db, User, user_id, "User"))
+def get_user(
+    user_id: str, db: DB_Dependency, actor: User = Depends(require_admin)
+) -> UserAdminOut:
+    user = _get_or_404(db, User, user_id, "User")
+    _assert_user_access(actor, user)
+    return _user_out(db, user)
 
 
 @router.patch("/users/{user_id}", response_model=UserAdminOut)
@@ -1187,6 +1335,7 @@ def update_user(
     actor: User = Depends(require_admin),
 ) -> UserAdminOut:
     user = _get_or_404(db, User, user_id, "User")
+    _assert_user_access(actor, user)
     updates = payload.model_dump(exclude_unset=True)
     before: dict[str, Any] = {}
     if "email" in updates and updates["email"] is not None:
@@ -1205,6 +1354,7 @@ def update_user(
         "employee_id",
         "program",
         "year_level",
+        "section",
         "title",
         "office",
     }
@@ -1218,19 +1368,48 @@ def update_user(
     student = db.scalar(select(Student).where(Student.user_id == user.id))
     professor = db.scalar(select(Professor).where(Professor.user_id == user.id))
     profile = student or professor
-    if profile_updates and profile is None:
-        raise AppError(422, "validation_error", "Profile fields require a student or professor account")
-    if profile_updates.get("department_id"):
-        _get_or_404(db, Department, profile_updates["department_id"], "Department")
-    if profile_updates.get("university_id") and student:
-        _check_unique(db, Student, Student.university_id, profile_updates["university_id"], "University ID", student.id)
-    if profile_updates.get("employee_id") and professor:
-        _check_unique(db, Professor, Professor.employee_id, profile_updates["employee_id"], "Employee ID", professor.id)
-    for key, value in profile_updates.items():
-        if value is None and key not in {"department_id", "university_id", "employee_id", "program", "year_level", "title", "office"}:
-            continue
-        before.setdefault(f"profile.{key}", getattr(profile, key, None))
-        setattr(profile, key, value)
+    if user.role == "admin":
+        if "department_id" in profile_updates:
+            department_id = _effective_department(actor, profile_updates.pop("department_id"))
+            if not department_id:
+                raise AppError(422, "validation_error", "A department is required for department administrators")
+            _get_or_404(db, Department, department_id, "Department")
+            before["department_id"] = user.department_id
+            user.department_id = department_id
+        if profile_updates:
+            raise AppError(
+                422,
+                "validation_error",
+                "Profile fields require a student or professor account",
+            )
+    elif profile_updates:
+        if profile is None:
+            raise AppError(422, "validation_error", "Profile fields require a student or professor account")
+        if "department_id" in profile_updates:
+            department_id = _effective_department(actor, profile_updates["department_id"])
+            if department_id:
+                _get_or_404(db, Department, department_id, "Department")
+            before["department_id"] = user.department_id
+            user.department_id = department_id
+            profile_updates["department_id"] = department_id
+        if profile_updates.get("university_id") and student:
+            _check_unique(db, Student, Student.university_id, profile_updates["university_id"], "University ID", student.id)
+        if profile_updates.get("employee_id") and professor:
+            _check_unique(db, Professor, Professor.employee_id, profile_updates["employee_id"], "Employee ID", professor.id)
+        for key, value in profile_updates.items():
+            if value is None and key not in {
+                "department_id",
+                "university_id",
+                "employee_id",
+                "program",
+                "year_level",
+                "section",
+                "title",
+                "office",
+            }:
+                continue
+            before.setdefault(f"profile.{key}", getattr(profile, key, None))
+            setattr(profile, key, value)
 
     user.updated_at = utcnow()
     write_audit_log(
@@ -1254,6 +1433,7 @@ def delete_user(
     if user_id == actor.id:
         raise AppError(409, "conflict", "Administrators cannot delete their own account")
     user = _get_or_404(db, User, user_id, "User")
+    _assert_user_access(actor, user)
     write_audit_log(
         db,
         action="user.delete",
@@ -1277,6 +1457,7 @@ def reset_user_password(
     actor: User = Depends(require_admin),
 ) -> UserAdminOut:
     user = _get_or_404(db, User, user_id, "User")
+    _assert_user_access(actor, user)
     if user.role == "admin":
         raise AppError(409, "conflict", "Admin passwords cannot be reset from user management")
     user.hashed_password = hash_password(payload.password)
@@ -1303,6 +1484,7 @@ def reset_user_password(
 @router.get("/professors", response_model=Page[ProfessorOptionOut])
 def list_professors(
     db: DB_Dependency,
+    actor: User = Depends(require_admin),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     search: str | None = Query(None, max_length=100),
@@ -1311,6 +1493,8 @@ def list_professors(
 ) -> Page[ProfessorOptionOut]:
     params = pagination(page, page_size, sort_by, sort_order)
     query = select(Professor).join(User, User.id == Professor.user_id)
+    if actor.department_id:
+        query = query.where(Professor.department_id == actor.department_id)
     if search:
         pattern = f"%{search}%"
         query = query.where(
@@ -1341,6 +1525,7 @@ def list_professors(
 @router.get("/faculty", response_model=Page[FacultyOut])
 def list_faculty(
     db: DB_Dependency,
+    actor: User = Depends(require_admin),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     search: str | None = Query(None, max_length=100),
@@ -1350,6 +1535,7 @@ def list_faculty(
     sort_order: Literal["asc", "desc"] = "asc",
 ) -> Page[FacultyOut]:
     params = pagination(page, page_size, sort_by, sort_order)
+    department_id = _effective_department(actor, department_id)
     query = select(Professor).join(User, User.id == Professor.user_id)
     if search:
         pattern = f"%{search}%"
@@ -1385,6 +1571,7 @@ def list_faculty(
 @router.get("/students", response_model=Page[StudentOptionOut])
 def list_students(
     db: DB_Dependency,
+    actor: User = Depends(require_admin),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     semester_id: str | None = None,
@@ -1395,6 +1582,7 @@ def list_students(
     sort_by: Literal["full_name", "email", "university_id", "created_at"] = "full_name",
     sort_order: Literal["asc", "desc"] = "asc",
 ) -> Page[StudentOptionOut]:
+    department_id = _effective_department(actor, department_id)
     if semester_number is not None and not department_id:
         raise AppError(
             400,
@@ -1457,6 +1645,7 @@ def list_students(
 @router.get("/courses", response_model=Page[CourseOut])
 def list_courses(
     db: DB_Dependency,
+    actor: User = Depends(require_admin),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     department_id: str | None = None,
@@ -1465,6 +1654,7 @@ def list_courses(
     sort_order: Literal["asc", "desc"] = "asc",
 ) -> Page[CourseOut]:
     params = pagination(page, page_size, sort_by, sort_order)
+    department_id = _effective_department(actor, department_id)
     query = select(Course)
     if department_id:
         query = query.where(Course.department_id == department_id)
@@ -1486,15 +1676,18 @@ def list_courses(
 def create_course(
     payload: CourseCreate, request: Request, db: DB_Dependency, actor: User = Depends(require_admin)
 ) -> CourseOut:
+    department_id = _effective_department(actor, payload.department_id)
+    if not department_id:
+        raise AppError(400, "bad_request", "Course department is required")
     _check_unique(db, Course, Course.code, payload.code, "Course code")
-    _get_or_404(db, Department, payload.department_id, "Department")
+    _get_or_404(db, Department, department_id, "Department")
     course = Course(
         id=new_uuid(),
         code=payload.code,
         name=payload.name,
         credits=payload.credits,
         course_type=payload.course_type,
-        department_id=payload.department_id,
+        department_id=department_id,
         description=payload.description,
         syllabus=payload.syllabus,
         created_at=utcnow(),
@@ -1517,8 +1710,12 @@ def create_course(
 
 
 @router.get("/courses/{course_id}", response_model=CourseOut)
-def get_course(course_id: str, db: DB_Dependency) -> CourseOut:
-    return _course_out(db, _get_or_404(db, Course, course_id, "Course"))
+def get_course(
+    course_id: str, db: DB_Dependency, actor: User = Depends(require_admin)
+) -> CourseOut:
+    course = _get_or_404(db, Course, course_id, "Course")
+    _assert_department_access(actor, course.department_id)
+    return _course_out(db, course)
 
 
 @router.patch("/courses/{course_id}", response_model=CourseOut)
@@ -1530,10 +1727,14 @@ def update_course(
     actor: User = Depends(require_admin),
 ) -> CourseOut:
     course = _get_or_404(db, Course, course_id, "Course")
+    _assert_department_access(actor, course.department_id)
     if payload.code:
         _check_unique(db, Course, Course.code, payload.code, "Course code", course_id)
     if payload.department_id:
-        _get_or_404(db, Department, payload.department_id, "Department")
+        department_id = _effective_department(actor, payload.department_id)
+        if not department_id:
+            raise AppError(400, "bad_request", "Course department is required")
+        _get_or_404(db, Department, department_id, "Department")
     before = _apply(course, payload)
     course.updated_at = utcnow()
     write_audit_log(
@@ -1555,6 +1756,7 @@ def delete_course(
     course_id: str, request: Request, db: DB_Dependency, actor: User = Depends(require_admin)
 ) -> Response:
     course = _get_or_404(db, Course, course_id, "Course")
+    _assert_department_access(actor, course.department_id)
     write_audit_log(
         db,
         action="course.delete",
@@ -1570,8 +1772,11 @@ def delete_course(
 
 
 @router.get("/courses/{course_id}/professors", response_model=list[CourseProfessorOut])
-def list_course_professors(course_id: str, db: DB_Dependency) -> list[CourseProfessorOut]:
-    _get_or_404(db, Course, course_id, "Course")
+def list_course_professors(
+    course_id: str, db: DB_Dependency, actor: User = Depends(require_admin)
+) -> list[CourseProfessorOut]:
+    course = _get_or_404(db, Course, course_id, "Course")
+    _assert_department_access(actor, course.department_id)
     rows = db.execute(
         select(course_professors)
         .where(course_professors.c.course_id == course_id)
@@ -1597,8 +1802,12 @@ def assign_professor_to_course(
     db: DB_Dependency,
     actor: User = Depends(require_admin),
 ) -> CourseProfessorOut:
-    _get_or_404(db, Course, course_id, "Course")
+    course = _get_or_404(db, Course, course_id, "Course")
+    _assert_department_access(actor, course.department_id)
     professor = _get_or_404(db, Professor, professor_id, "Professor")
+    _assert_department_access(actor, professor.department_id)
+    if professor.department_id != course.department_id:
+        raise AppError(400, "bad_request", "Professor belongs to a different department")
     existing = db.execute(
         select(course_professors).where(
             course_professors.c.course_id == course_id,
@@ -1640,6 +1849,8 @@ def unassign_professor_from_course(
     db: DB_Dependency,
     actor: User = Depends(require_admin),
 ) -> Response:
+    course = _get_or_404(db, Course, course_id, "Course")
+    _assert_department_access(actor, course.department_id)
     row = db.execute(
         select(course_professors).where(
             course_professors.c.course_id == course_id,
@@ -1670,6 +1881,7 @@ def unassign_professor_from_course(
 @router.get("/classes", response_model=Page[ClassOut])
 def list_classes(
     db: DB_Dependency,
+    actor: User = Depends(require_admin),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     course_id: str | None = None,
@@ -1682,6 +1894,7 @@ def list_classes(
     sort_order: Literal["asc", "desc"] = "desc",
 ) -> Page[ClassOut]:
     params = pagination(page, page_size, sort_by, sort_order)
+    department_id = _effective_department(actor, department_id)
     query = select(Class_)
     if course_id:
         query = query.where(Class_.course_id == course_id)
@@ -1715,14 +1928,34 @@ def list_classes(
     )
 
 
-def _validate_class_refs(db: Session, payload: Any) -> Semester | None:
-    _get_or_404(db, Course, payload.course_id, "Course")
+def _validate_class_refs(
+    db: Session,
+    payload: Any,
+    actor: User,
+    existing_department_id: str | None = None,
+) -> Semester | None:
+    course = _get_or_404(db, Course, payload.course_id, "Course")
+    department_id = _effective_department(actor, payload.department_id)
+    if existing_department_id is not None:
+        _assert_department_access(actor, existing_department_id)
+        if department_id and department_id != existing_department_id:
+            raise AppError(403, "forbidden", "You can only access your assigned department")
+        department_id = existing_department_id
+    if department_id and course.department_id != department_id:
+        raise AppError(400, "bad_request", "Course belongs to a different department")
     if payload.professor_id:
-        _get_or_404(db, Professor, payload.professor_id, "Professor")
-    if payload.department_id:
-        _get_or_404(db, Department, payload.department_id, "Department")
+        professor = _get_or_404(db, Professor, payload.professor_id, "Professor")
+        _assert_department_access(actor, professor.department_id)
+        if department_id and professor.department_id != department_id:
+            raise AppError(400, "bad_request", "Professor belongs to a different department")
+    if department_id:
+        _get_or_404(db, Department, department_id, "Department")
     if getattr(payload, "semester_id", None):
-        return _get_or_404(db, Semester, payload.semester_id, "Semester")
+        semester = _get_or_404(db, Semester, payload.semester_id, "Semester")
+        _assert_department_access(actor, semester.department_id)
+        if department_id and semester.department_id != department_id:
+            raise AppError(400, "bad_request", "Semester belongs to a different department")
+        return semester
     return None
 
 
@@ -1730,12 +1963,18 @@ def _validate_class_refs(db: Session, payload: Any) -> Semester | None:
 def create_class(
     payload: ClassCreate, request: Request, db: DB_Dependency, actor: User = Depends(require_admin)
 ) -> ClassOut:
-    semester = _validate_class_refs(db, payload)
+    semester = _validate_class_refs(db, payload, actor)
+    course = _get_or_404(db, Course, payload.course_id, "Course")
+    department_id = (
+        _effective_department(actor, payload.department_id)
+        or (semester.department_id if semester else None)
+        or course.department_id
+    )
     class_ = Class_(
         id=new_uuid(),
         course_id=payload.course_id,
         professor_id=payload.professor_id,
-        department_id=payload.department_id,
+        department_id=department_id,
         semester_id=semester.id if semester else None,
         section=payload.section,
         term=payload.term or (semester.name if semester else ""),
@@ -1766,8 +2005,12 @@ def create_class(
 
 
 @router.get("/classes/{class_id}", response_model=ClassOut)
-def get_class(class_id: str, db: DB_Dependency) -> ClassOut:
-    return class_service.class_to_out(db, _get_or_404(db, Class_, class_id, "Class"))
+def get_class(
+    class_id: str, db: DB_Dependency, actor: User = Depends(require_admin)
+) -> ClassOut:
+    class_ = _get_or_404(db, Class_, class_id, "Class")
+    _assert_department_access(actor, class_.department_id)
+    return class_service.class_to_out(db, class_)
 
 
 @router.patch("/classes/{class_id}", response_model=ClassOut)
@@ -1779,13 +2022,26 @@ def update_class(
     actor: User = Depends(require_admin),
 ) -> ClassOut:
     class_ = _get_or_404(db, Class_, class_id, "Class")
+    _assert_department_access(actor, class_.department_id)
+    if payload.department_id:
+        department_id = _effective_department(actor, payload.department_id)
+        if class_.department_id and department_id != class_.department_id:
+            raise AppError(403, "forbidden", "Classes cannot be moved between departments")
     if payload.course_id:
-        _get_or_404(db, Course, payload.course_id, "Course")
+        course = _get_or_404(db, Course, payload.course_id, "Course")
+        if class_.department_id and course.department_id != class_.department_id:
+            raise AppError(400, "bad_request", "Course belongs to a different department")
     if payload.professor_id:
-        _get_or_404(db, Professor, payload.professor_id, "Professor")
+        professor = _get_or_404(db, Professor, payload.professor_id, "Professor")
+        _assert_department_access(actor, professor.department_id)
+        if class_.department_id and professor.department_id != class_.department_id:
+            raise AppError(400, "bad_request", "Professor belongs to a different department")
     semester = None
     if payload.semester_id:
         semester = _get_or_404(db, Semester, payload.semester_id, "Semester")
+        _assert_department_access(actor, semester.department_id)
+        if class_.department_id and semester.department_id != class_.department_id:
+            raise AppError(400, "bad_request", "Semester belongs to a different department")
     before = _apply(class_, payload)
     if semester and "term" not in payload.model_fields_set:
         before["term"] = class_.term
@@ -1814,6 +2070,7 @@ def delete_class(
     class_id: str, request: Request, db: DB_Dependency, actor: User = Depends(require_admin)
 ) -> Response:
     class_ = _get_or_404(db, Class_, class_id, "Class")
+    _assert_department_access(actor, class_.department_id)
     write_audit_log(
         db,
         action="class.delete",
@@ -1829,8 +2086,11 @@ def delete_class(
 
 
 @router.get("/classes/{class_id}/professors", response_model=list[ClassProfessorOut])
-def list_class_professors(class_id: str, db: DB_Dependency) -> list[ClassProfessorOut]:
+def list_class_professors(
+    class_id: str, db: DB_Dependency, actor: User = Depends(require_admin)
+) -> list[ClassProfessorOut]:
     class_ = _get_or_404(db, Class_, class_id, "Class")
+    _assert_department_access(actor, class_.department_id)
     rows = db.execute(
         select(class_professors)
         .where(class_professors.c.class_id == class_id)
@@ -1857,7 +2117,11 @@ def assign_professor_to_class(
     actor: User = Depends(require_admin),
 ) -> ClassProfessorOut:
     class_ = _get_or_404(db, Class_, class_id, "Class")
+    _assert_department_access(actor, class_.department_id)
     professor = _get_or_404(db, Professor, professor_id, "Professor")
+    _assert_department_access(actor, professor.department_id)
+    if professor.department_id != class_.department_id:
+        raise AppError(400, "bad_request", "Professor belongs to a different department")
     existing = db.execute(
         select(class_professors).where(
             class_professors.c.class_id == class_id,
@@ -1905,6 +2169,7 @@ def unassign_professor_from_class(
     actor: User = Depends(require_admin),
 ) -> Response:
     class_ = _get_or_404(db, Class_, class_id, "Class")
+    _assert_department_access(actor, class_.department_id)
     row = db.execute(
         select(class_professors).where(
             class_professors.c.class_id == class_id,
@@ -1959,10 +2224,14 @@ def enroll_student(
     db: DB_Dependency,
     actor: User = Depends(require_admin),
 ) -> Enrollment:
-    _get_or_404(db, Class_, class_id, "Class")
+    class_ = _get_or_404(db, Class_, class_id, "Class")
+    _assert_department_access(actor, class_.department_id)
     student = db.get(Student, payload.student_id)
     if student is None:
         raise AppError(404, "not_found", "Student not found")
+    _assert_department_access(actor, student.department_id)
+    if student.department_id != class_.department_id:
+        raise AppError(400, "bad_request", "Student belongs to a different department")
     if db.scalar(
         select(Enrollment).where(Enrollment.class_id == class_id, Enrollment.student_id == student.id)
     ):
@@ -1999,6 +2268,12 @@ def unenroll_student(
     db: DB_Dependency,
     actor: User = Depends(require_admin),
 ) -> Response:
+    class_ = _get_or_404(db, Class_, class_id, "Class")
+    _assert_department_access(actor, class_.department_id)
+    student = db.get(Student, student_id)
+    if student is None:
+        raise AppError(404, "not_found", "Student not found")
+    _assert_department_access(actor, student.department_id)
     enrollment = db.scalar(
         select(Enrollment).where(Enrollment.class_id == class_id, Enrollment.student_id == student_id)
     )
@@ -2021,6 +2296,7 @@ def unenroll_student(
 @router.get("/schedules", response_model=Page[ScheduleOut])
 def list_schedules(
     db: DB_Dependency,
+    actor: User = Depends(require_admin),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     class_id: str | None = None,
@@ -2031,6 +2307,10 @@ def list_schedules(
 ) -> Page[ScheduleOut]:
     params = pagination(page, page_size, sort_by, sort_order)
     query = select(Schedule)
+    if actor.department_id:
+        query = query.join(Class_, Class_.id == Schedule.class_id).where(
+            Class_.department_id == actor.department_id
+        )
     if class_id:
         query = query.where(Schedule.class_id == class_id)
     if classroom_id:
@@ -2052,7 +2332,8 @@ def list_schedules(
 def create_schedule(
     payload: ScheduleCreate, request: Request, db: DB_Dependency, actor: User = Depends(require_admin)
 ) -> ScheduleOut:
-    _get_or_404(db, Class_, payload.class_id, "Class")
+    class_ = _get_or_404(db, Class_, payload.class_id, "Class")
+    _assert_department_access(actor, class_.department_id)
     if payload.classroom_id:
         _get_or_404(db, Classroom, payload.classroom_id, "Classroom")
     schedule = Schedule(
@@ -2086,8 +2367,13 @@ def create_schedule(
 
 
 @router.get("/schedules/{schedule_id}", response_model=ScheduleOut)
-def get_schedule(schedule_id: str, db: DB_Dependency) -> ScheduleOut:
-    return class_service.schedule_to_out(db, _get_or_404(db, Schedule, schedule_id, "Schedule"))
+def get_schedule(
+    schedule_id: str, db: DB_Dependency, actor: User = Depends(require_admin)
+) -> ScheduleOut:
+    schedule = _get_or_404(db, Schedule, schedule_id, "Schedule")
+    class_ = _get_or_404(db, Class_, schedule.class_id, "Class")
+    _assert_department_access(actor, class_.department_id)
+    return class_service.schedule_to_out(db, schedule)
 
 
 @router.patch("/schedules/{schedule_id}", response_model=ScheduleOut)
@@ -2099,11 +2385,16 @@ def update_schedule(
     actor: User = Depends(require_admin),
 ) -> ScheduleOut:
     schedule = _get_or_404(db, Schedule, schedule_id, "Schedule")
+    current_class = _get_or_404(db, Class_, schedule.class_id, "Class")
+    _assert_department_access(actor, current_class.department_id)
     updates = payload.model_dump(exclude_unset=True)
     before = _snapshot(schedule, list(updates))
     for key, value in updates.items():
         setattr(schedule, key, value)
-    _get_or_404(db, Class_, schedule.class_id, "Class")
+    class_ = _get_or_404(db, Class_, schedule.class_id, "Class")
+    _assert_department_access(actor, class_.department_id)
+    if current_class.department_id != class_.department_id:
+        raise AppError(403, "forbidden", "Schedules cannot be moved between departments")
     if schedule.classroom_id:
         _get_or_404(db, Classroom, schedule.classroom_id, "Classroom")
     if schedule.end_time <= schedule.start_time:
@@ -2132,6 +2423,8 @@ def delete_schedule(
     schedule_id: str, request: Request, db: DB_Dependency, actor: User = Depends(require_admin)
 ) -> Response:
     schedule = _get_or_404(db, Schedule, schedule_id, "Schedule")
+    class_ = _get_or_404(db, Class_, schedule.class_id, "Class")
+    _assert_department_access(actor, class_.department_id)
     write_audit_log(
         db,
         action="schedule.delete",
@@ -2147,8 +2440,11 @@ def delete_schedule(
 
 
 @router.get("/face/status/{student_id}", response_model=FaceStatusOut)
-def admin_face_status(student_id: str, db: DB_Dependency) -> FaceStatusOut:
+def admin_face_status(
+    student_id: str, db: DB_Dependency, actor: User = Depends(require_admin)
+) -> FaceStatusOut:
     student = _resolve_student(db, student_id)
+    _assert_department_access(actor, student.department_id)
     consent = student.consent
     count = face_service.active_embedding_count(db, student)
     return FaceStatusOut(
@@ -2181,6 +2477,7 @@ def admin_register_face(
             {"expected_version": settings.biometric_consent_version},
         )
     student = _resolve_student(db, student_id)
+    _assert_department_access(actor, student.department_id)
     analysis = face_service.analyze_client_frames(payload.descriptors, payload.centers)
     count = face_service.register_embeddings(db, student, analysis)
     face_service.set_consent(db, student, payload.consent_version)
@@ -2212,6 +2509,7 @@ def admin_register_face(
 @router.get("/audit-logs", response_model=Page[AuditLogOut])
 def list_audit_logs(
     db: DB_Dependency,
+    actor: User = Depends(require_admin),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     actor_id: str | None = None,
@@ -2225,6 +2523,12 @@ def list_audit_logs(
 ) -> Page[AuditLogOut]:
     params = pagination(page, page_size, sort_by, sort_order)
     query = select(AuditLog)
+    if actor.department_id:
+        query = query.where(
+            AuditLog.actor_user_id.in_(
+                select(User.id).where(User.department_id == actor.department_id)
+            )
+        )
     if actor_id:
         query = query.where(AuditLog.actor_user_id == actor_id)
     if action:

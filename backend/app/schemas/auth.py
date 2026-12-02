@@ -92,6 +92,7 @@ class MeOut(UserOut):
     university_id: str | None = None
     program: str | None = None
     year_level: int | None = None
+    section: str | None = None
     employee_id: str | None = None
     department_id: str | None = None
     department_name: str | None = None

@@ -22,6 +22,7 @@ class ProfileOut(ORMModel):
     department_name: str | None = None
     program: str | None = None
     year_level: int | None = None
+    section: str | None = None
     title: str | None = None
     office: str | None = None
 

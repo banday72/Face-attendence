@@ -203,6 +203,7 @@ export function normalizeUser(value: unknown): User {
     employee_id: pick(raw, ["employee_id", "staff_id"]),
     program: pick(raw, ["program"]),
     year_level: pickNumber(raw, ["year_level"], 0) || undefined,
+    section: pick(raw, ["section"]),
     title: pick(raw, ["title"]),
     office: pick(raw, ["office"]),
     role: (pick(raw, ["role", "user_role"], "student").toLowerCase() as User["role"]),
@@ -246,6 +247,7 @@ export function normalizeStudentOption(value: unknown): StudentOption {
     department_name: pick(raw, ["department_name"]) || pick(toRaw(raw.department), ["name"]),
     program: pick(raw, ["program"]),
     year_level: pickNumber(raw, ["year_level"], 0) || undefined,
+    section: pick(raw, ["section"]),
     is_active: raw.is_active === undefined ? true : bool(raw.is_active, true),
   };
 }
@@ -1206,6 +1208,7 @@ export function normalizeProfile(value: unknown): Profile {
     department_name: nullableString(raw.department_name),
     program: nullableString(raw.program),
     year_level: Number.isFinite(yearLevel) ? Math.trunc(yearLevel) : null,
+    section: nullableString(raw.section),
     title: nullableString(raw.title),
     office: nullableString(raw.office),
   };

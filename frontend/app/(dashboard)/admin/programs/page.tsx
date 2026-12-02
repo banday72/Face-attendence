@@ -563,6 +563,7 @@ export default function AdminProgramsPage() {
                             <th className="px-4 py-3 font-medium">University ID</th>
                             <th className="px-4 py-3 font-medium">Email</th>
                             <th className="px-4 py-3 font-medium">Semester</th>
+                            <th className="px-4 py-3 font-medium">Section</th>
                             <th className="px-4 py-3 font-medium">Status</th>
                           </tr>
                         </thead>
@@ -578,6 +579,9 @@ export default function AdminProgramsPage() {
                                 <Badge variant="outline">
                                   Semester {student.year_level ?? semesterNumber}
                                 </Badge>
+                              </td>
+                              <td className="px-4 py-3 text-muted-foreground">
+                                {student.section || "—"}
                               </td>
                               <td className="px-4 py-3">
                                 <Badge variant={student.is_active ? "secondary" : "outline"}>

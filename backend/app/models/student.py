@@ -27,6 +27,7 @@ class Student(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     department_id: Mapped[str | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True)
     program: Mapped[str | None] = mapped_column(String(120))
     year_level: Mapped[int | None] = mapped_column(nullable=True)
+    section: Mapped[str | None] = mapped_column(String(30))
 
     user: Mapped[User] = relationship(back_populates="student")
     department: Mapped[Department | None] = relationship(back_populates="students")

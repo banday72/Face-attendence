@@ -71,6 +71,7 @@ def _profile_out(db: Session, user: User) -> ProfileOut:
         department_name=_department_name(db, profile.department_id if profile else None),
         program=student.program if student else None,
         year_level=student.year_level if student else None,
+        section=student.section if student else None,
         title=professor.title if professor else None,
         office=professor.office if professor else None,
     )
