@@ -61,6 +61,7 @@ def build_report_filters(
         class_id=model.class_id,
         professor_id=model.professor_id,
         status=model.status,
+        method=model.method,
         from_date=parse_filter_datetime(model.from_date),
         to_date=parse_filter_datetime(model.to_date),
         scope_professor_id=scope_professor_id,
@@ -78,8 +79,6 @@ def generate_export(
     model = normalize_filters(filters)
     query = report_service.records_query(db, build_report_filters(model, scope_professor_id))
     records = [report_service.record_to_report(record) for record in db.scalars(query).unique().all()]
-    if model.method:
-        records = [record for record in records if record.method == model.method]
     return report_service.export_records(records, format)
 
 

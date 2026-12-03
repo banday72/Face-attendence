@@ -184,9 +184,6 @@ export default function StudentScanPage() {
               Sessions currently open for check-in. QR sessions use the scanner; face sessions use face verification.
             </CardDescription>
           </div>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/student/face-attendance">Face check-in</Link>
-          </Button>
         </CardHeader>
         <CardContent>
           {activeSessions.loading ? (
@@ -233,8 +230,8 @@ export default function StudentScanPage() {
                   {session.require_face ? (
                     <p className="mt-2 text-xs text-primary">
                       Face required.{" "}
-                      <Link className="underline" href="/student/face-attendance">
-                        Open face check-in
+                      <Link className="underline" href="/student/check-in">
+                        Return to check-in
                       </Link>
                     </p>
                   ) : (

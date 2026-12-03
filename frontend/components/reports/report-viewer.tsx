@@ -61,6 +61,7 @@ import { formatDateTime, toDateInput } from "@/lib/utils";
 
 interface ReportViewerProps {
   scope: "admin" | "professor";
+  initialTab?: "analytics" | "records" | "exports";
 }
 
 interface Filters {
@@ -88,7 +89,7 @@ const periodOptions = [
   "department",
 ] as const;
 const statusOptions = ["present", "late", "absent", "excused"] as const;
-const methodOptions = ["qr", "face", "manual"] as const;
+const methodOptions = ["qr", "face", "manual", "system"] as const;
 
 const initialFilters: Filters = {
   period: "weekly",
@@ -124,8 +125,11 @@ const statusVariant = {
   excused: "info",
 } as const;
 
-export function ReportViewer({ scope }: ReportViewerProps) {
-  const [tab, setTab] = useState("reports");
+export function ReportViewer({
+  scope,
+  initialTab = "analytics",
+}: ReportViewerProps) {
+  const [tab, setTab] = useState<string>(initialTab);
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [exporting, setExporting] = useState<"xlsx" | "pdf" | null>(null);
 
@@ -146,6 +150,7 @@ export function ReportViewer({ scope }: ReportViewerProps) {
       professor_id: filters.professor_id || undefined,
       class_id: filters.class_id || undefined,
       status: filters.status || undefined,
+      method: filters.method || undefined,
       from_date: filters.from_date || undefined,
       to_date: filters.to_date || undefined,
       search: debouncedSearch || undefined,
@@ -157,6 +162,7 @@ export function ReportViewer({ scope }: ReportViewerProps) {
       filters.department_id,
       filters.professor_id,
       filters.from_date,
+      filters.method,
       filters.period,
       filters.status,
       filters.to_date,
@@ -280,7 +286,7 @@ export function ReportViewer({ scope }: ReportViewerProps) {
       search: "",
       page: 1,
     }));
-    setTab("reports");
+    setTab("analytics");
   }, []);
 
   const recordsData = records.data;
@@ -315,13 +321,6 @@ export function ReportViewer({ scope }: ReportViewerProps) {
         }
       />
 
-      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="reports">Reports</TabsTrigger>
-          <TabsTrigger value="presets">Presets</TabsTrigger>
-          <TabsTrigger value="scheduled">Scheduled exports</TabsTrigger>
-        </TabsList>
-        <TabsContent value="reports" className="mt-0 space-y-6">
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-sm">
@@ -431,6 +430,27 @@ export function ReportViewer({ scope }: ReportViewerProps) {
             </Select>
           </div>
           <div className="space-y-2">
+            <label className="text-xs font-medium" htmlFor="report-method">Method</label>
+            <Select
+              value={filters.method || "all"}
+              onValueChange={(value) =>
+                set("method", value === "all" ? "" : (value as AttendanceMethod))
+              }
+            >
+              <SelectTrigger id="report-method">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All methods</SelectItem>
+                {methodOptions.map((method) => (
+                  <SelectItem key={method} value={method} className="capitalize">
+                    {method}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
             <label className="text-xs font-medium" htmlFor="report-search">Search student</label>
             <Input
               id="report-search"
@@ -442,6 +462,13 @@ export function ReportViewer({ scope }: ReportViewerProps) {
         </CardContent>
       </Card>
 
+      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="analytics">Analytics</TabsTrigger>
+          <TabsTrigger value="records">Attendance records</TabsTrigger>
+          <TabsTrigger value="exports">Exports & saved filters</TabsTrigger>
+        </TabsList>
+        <TabsContent value="analytics" className="mt-0 space-y-6">
       <QueryState
         loading={summary.loading}
         error={summary.error}
@@ -496,6 +523,8 @@ export function ReportViewer({ scope }: ReportViewerProps) {
         )}
       </QueryState>
 
+        </TabsContent>
+        <TabsContent value="records" className="mt-0">
       <Card>
         <CardHeader>
           <CardTitle className="text-sm">Attendance records</CardTitle>
@@ -520,6 +549,7 @@ export function ReportViewer({ scope }: ReportViewerProps) {
                       <TableHead>Status</TableHead>
                       <TableHead>Method</TableHead>
                       <TableHead>Recorded</TableHead>
+                      {scope === "professor" ? <TableHead>Reason</TableHead> : null}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -537,6 +567,11 @@ export function ReportViewer({ scope }: ReportViewerProps) {
                         <TableCell className="text-xs text-muted-foreground">
                           {formatDateTime(record.marked_at || record.date)}
                         </TableCell>
+                        {scope === "professor" ? (
+                          <TableCell className="max-w-[200px] truncate text-xs text-muted-foreground">
+                            {record.reason || "—"}
+                          </TableCell>
+                        ) : null}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -570,10 +605,8 @@ export function ReportViewer({ scope }: ReportViewerProps) {
         </CardContent>
       </Card>
         </TabsContent>
-        <TabsContent value="presets" className="mt-0">
+        <TabsContent value="exports" className="mt-0 space-y-6">
           <ReportPresets currentFilters={currentFilters} onApply={applyPreset} />
-        </TabsContent>
-        <TabsContent value="scheduled" className="mt-0">
           <ScheduledExports scope={scope} currentFilters={currentFilters} />
         </TabsContent>
       </Tabs>

@@ -47,27 +47,46 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { useDebouncedValue, useResource } from "@/lib/hooks";
 import {
-  normalizeCourse,
   normalizeCourseProfessor,
   normalizeDepartment,
+  normalizeFacultyMember,
   normalizeProfessorOption,
+  normalizeSemester,
+  normalizeSubject,
 } from "@/lib/normalize";
 import type {
   Course,
   CourseProfessor,
   Department,
+  FacultyMember,
   ProfessorOption,
+  Semester,
+  Subject,
 } from "@/lib/types";
+
+const COURSE_TYPES = ["theoretical", "practical", "laboratory"];
 
 interface CourseForm {
   name: string;
   code: string;
   credits: string;
   department_id: string;
+  course_type: string;
+  semester_ids: string[];
+  eligible_professor_ids: string[];
   description: string;
 }
 
-const emptyForm: CourseForm = { name: "", code: "", credits: "3", department_id: "", description: "" };
+const emptyForm: CourseForm = {
+  name: "",
+  code: "",
+  credits: "3",
+  department_id: "",
+  course_type: "theoretical",
+  semester_ids: [],
+  eligible_professor_ids: [],
+  description: "",
+};
 
 export default function CoursesPage() {
   const router = useRouter();
@@ -75,12 +94,12 @@ export default function CoursesPage() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<Course | null>(null);
+  const [editing, setEditing] = useState<Subject | null>(null);
   const [form, setForm] = useState<CourseForm>(emptyForm);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState<Course | null>(null);
+  const [deleting, setDeleting] = useState<Subject | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [assigning, setAssigning] = useState<Course | null>(null);
   const [assigned, setAssigned] = useState<CourseProfessor[]>([]);
@@ -91,17 +110,32 @@ export default function CoursesPage() {
 
   const loader = useCallback(
     () =>
-      api.getPaginated<Course>("/admin/courses", normalizeCourse, {
+      api.getPaginated<Subject>("/admin/subjects", normalizeSubject, {
         query: { page, page_size: 20, search: debouncedSearch || undefined },
       }),
     [debouncedSearch, page],
   );
   const resource = useResource(loader, true, JSON.stringify([page, debouncedSearch]));
   const departmentsLoader = useCallback(
-    () => api.getAll("/departments", normalizeDepartment),
+    () => api.getAll("/admin/departments", normalizeDepartment),
     [],
   );
   const departments = useResource<Department[]>(departmentsLoader);
+  const semestersLoader = useCallback(
+    () => api.getAll("/admin/semesters", normalizeSemester),
+    [],
+  );
+  const semesters = useResource<Semester[]>(semestersLoader);
+  const facultyLoader = useCallback(
+    () => api.getAll("/admin/faculty", normalizeFacultyMember),
+    [],
+  );
+  const faculty = useResource<FacultyMember[]>(facultyLoader);
+  const availableSemesters = form.department_id
+    ? (semesters.data ?? []).filter(
+        (semester) => !semester.department_id || semester.department_id === form.department_id,
+      )
+    : [];
 
   const reloadAssignments = useCallback(async (courseId: string) => {
     const payload = await api.get<unknown>(`/admin/courses/${courseId}/professors`);
@@ -116,13 +150,16 @@ export default function CoursesPage() {
     setDialogOpen(true);
   };
 
-  const openEdit = (course: Course) => {
+  const openEdit = (course: Subject) => {
     setEditing(course);
     setForm({
       name: course.name,
       code: course.code ?? "",
       credits: course.credits ? String(course.credits) : "3",
       department_id: course.department_id ?? "",
+      course_type: course.course_type ?? "theoretical",
+      semester_ids: course.semester_ids ?? [],
+      eligible_professor_ids: course.eligible_professor_ids ?? [],
       description: course.description ?? "",
     });
     setFormError(null);
@@ -167,14 +204,17 @@ export default function CoursesPage() {
         code: form.code.trim(),
         credits,
         department_id: form.department_id,
+        course_type: form.course_type,
+        semester_ids: form.semester_ids,
+        eligible_professor_ids: form.eligible_professor_ids,
         description: form.description.trim() || undefined,
       };
       if (editing) {
-        await api.patch(`/admin/courses/${editing.id}`, payload);
-        toast.success("Course updated");
+        await api.patch(`/admin/subjects/${editing.id}`, payload);
+        toast.success("Course or subject updated");
       } else {
-        await api.post("/admin/courses", payload);
-        toast.success("Course created");
+        await api.post("/admin/subjects", payload);
+        toast.success("Course or subject created");
       }
       setDialogOpen(false);
       resource.reload();
@@ -190,8 +230,8 @@ export default function CoursesPage() {
     if (!deleting) return;
     setDeleteLoading(true);
     try {
-      await api.delete(`/admin/courses/${deleting.id}`);
-      toast.success("Course deleted");
+      await api.delete(`/admin/subjects/${deleting.id}`);
+      toast.success("Course or subject deleted");
       setDeleting(null);
       resource.reload();
     } catch (error) {
@@ -243,8 +283,8 @@ export default function CoursesPage() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="Management"
-        title="Courses"
-        description="Define courses, assign professors, and open the related class sections."
+        title="Courses & subjects"
+        description="Manage the shared academic catalog, semester and faculty eligibility, and course teaching assignments."
         actions={
           <>
             <Button variant="outline" onClick={resource.reload}>
@@ -257,7 +297,7 @@ export default function CoursesPage() {
               Class sections
             </Button>
             <Button onClick={openCreate}>
-              <Plus /> New course
+              <Plus /> New course / subject
             </Button>
           </>
         }
@@ -273,11 +313,11 @@ export default function CoursesPage() {
                 setSearch(event.target.value);
                 setPage(1);
               }}
-              placeholder="Search courses…"
+              placeholder="Search courses or subjects…"
               className="pl-9"
             />
           </div>
-          <p className="text-xs text-muted-foreground">{resource.data?.total ?? 0} course(s)</p>
+          <p className="text-xs text-muted-foreground">{resource.data?.total ?? 0} catalog item(s)</p>
         </div>
 
         <QueryState
@@ -285,21 +325,24 @@ export default function CoursesPage() {
           error={resource.error}
           data={resource.data}
           onRetry={resource.reload}
-          skeleton={<TableSkeleton columns={6} />}
-          emptyTitle="No courses yet"
-          emptyDescription="Add a course to start creating class sections."
+          skeleton={<TableSkeleton columns={9} />}
+          emptyTitle="No courses or subjects yet"
+          emptyDescription="Add a catalog item to start creating class sections."
         >
           {(data) =>
             data.items.length === 0 ? (
-              <div className="p-6 text-center text-sm text-muted-foreground">No courses match your search.</div>
+              <div className="p-6 text-center text-sm text-muted-foreground">No catalog items match your search.</div>
             ) : (
               <>
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Course</TableHead>
+                      <TableHead>Course / subject</TableHead>
                       <TableHead>Code</TableHead>
                       <TableHead>Department</TableHead>
+                      <TableHead>Semesters</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Eligible faculty</TableHead>
                       <TableHead>Credits</TableHead>
                       <TableHead>Description</TableHead>
                       <TableHead className="w-12" />
@@ -318,6 +361,21 @@ export default function CoursesPage() {
                         </TableCell>
                         <TableCell>{course.code || "—"}</TableCell>
                         <TableCell className="text-muted-foreground">{course.department_name || "—"}</TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {(course.semester_ids ?? [])
+                            .map((semesterId) =>
+                              (semesters.data ?? []).find((semester) => semester.id === semesterId),
+                            )
+                            .filter((semester): semester is Semester => Boolean(semester))
+                            .map((semester) => semester.code || semester.name)
+                            .join(", ") || "—"}
+                        </TableCell>
+                        <TableCell className="capitalize text-muted-foreground">
+                          {course.course_type || "theoretical"}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {course.eligible_professor_ids.length}
+                        </TableCell>
                         <TableCell>{course.credits || "—"}</TableCell>
                         <TableCell className="max-w-[240px] truncate text-muted-foreground">
                           {course.description || "—"}
@@ -355,18 +413,72 @@ export default function CoursesPage() {
       </Card>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editing ? "Edit course" : "New course"}</DialogTitle>
-            <DialogDescription>Course details are used across classes, assignments, and reports.</DialogDescription>
+            <DialogTitle>{editing ? "Edit course / subject" : "New course / subject"}</DialogTitle>
+            <DialogDescription>
+              Catalog details and eligibility are shared with class, timetable, and attendance workflows.
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2" noValidate>
-            <FormField label="Course name" htmlFor="course-name" required error={fieldErrors.name}>
+            <FormField label="Course / subject name" htmlFor="course-name" required error={fieldErrors.name}>
               <Input
                 id="course-name"
                 value={form.name}
                 onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
               />
+            </FormField>
+            <FormField label="Course type" htmlFor="course-type">
+              <Select
+                value={form.course_type}
+                onValueChange={(value) => setForm((current) => ({ ...current, course_type: value }))}
+              >
+                <SelectTrigger id="course-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {COURSE_TYPES.map((type) => (
+                    <SelectItem key={type} value={type} className="capitalize">
+                      {type}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
+            <FormField label="Eligible faculty" className="sm:col-span-2">
+              <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-md border border-border p-3">
+                {(faculty.data ?? []).map((member) => {
+                  const selected = form.eligible_professor_ids.includes(member.id);
+                  return (
+                    <Button
+                      key={member.id}
+                      type="button"
+                      size="sm"
+                      variant={selected ? "default" : "outline"}
+                      aria-pressed={selected}
+                      onClick={() =>
+                        setForm((current) => ({
+                          ...current,
+                          eligible_professor_ids: selected
+                            ? current.eligible_professor_ids.filter((id) => id !== member.id)
+                            : [...current.eligible_professor_ids, member.id],
+                        }))
+                      }
+                    >
+                      {member.full_name}
+                    </Button>
+                  );
+                })}
+                {!faculty.loading && !faculty.error && !faculty.data?.length ? (
+                  <span className="text-xs text-muted-foreground">No faculty available.</span>
+                ) : null}
+              </div>
+              {faculty.error ? (
+                <p className="mt-1 text-xs text-destructive">{errorMessage(faculty.error)}</p>
+              ) : null}
+              <p className="mt-1 text-xs text-muted-foreground">
+                Eligible faculty can be scheduled to teach this catalog item.
+              </p>
             </FormField>
             <FormField label="Code" htmlFor="course-code" required error={fieldErrors.code}>
               <Input
@@ -378,9 +490,14 @@ export default function CoursesPage() {
             <FormField label="Department" htmlFor="course-department" required error={fieldErrors.department_id}>
               <Select
                 value={form.department_id || "none"}
-                onValueChange={(value) =>
-                  setForm((current) => ({ ...current, department_id: value === "none" ? "" : value }))
-                }
+                onValueChange={(value) => {
+                  const departmentId = value === "none" ? "" : value;
+                  setForm((current) => ({
+                    ...current,
+                    department_id: departmentId,
+                    semester_ids: departmentId === current.department_id ? current.semester_ids : [],
+                  }));
+                }}
               >
                 <SelectTrigger id="course-department">
                   <SelectValue placeholder="Choose department" />
@@ -392,6 +509,41 @@ export default function CoursesPage() {
                   ))}
                 </SelectContent>
               </Select>
+            </FormField>
+            <FormField label="Semesters" className="sm:col-span-2">
+              <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-md border border-border p-3">
+                {availableSemesters.map((semester) => {
+                  const selected = form.semester_ids.includes(semester.id);
+                  return (
+                    <Button
+                      key={semester.id}
+                      type="button"
+                      size="sm"
+                      variant={selected ? "default" : "outline"}
+                      aria-pressed={selected}
+                      onClick={() =>
+                        setForm((current) => ({
+                          ...current,
+                          semester_ids: selected
+                            ? current.semester_ids.filter((id) => id !== semester.id)
+                            : [...current.semester_ids, semester.id],
+                        }))
+                      }
+                    >
+                      {semester.number ? `Semester ${semester.number} · ` : ""}
+                      {semester.name} ({semester.academic_year})
+                    </Button>
+                  );
+                })}
+                {!form.department_id ? (
+                  <span className="text-xs text-muted-foreground">Choose a department first.</span>
+                ) : availableSemesters.length === 0 ? (
+                  <span className="text-xs text-muted-foreground">No semesters are available for this department.</span>
+                ) : null}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Select every semester this course is offered in. You can leave this empty and assign semesters later.
+              </p>
             </FormField>
             <FormField label="Credits" htmlFor="course-credits" error={fieldErrors.credits}>
               <Input
@@ -425,7 +577,7 @@ export default function CoursesPage() {
                 Cancel
               </Button>
               <Button type="submit" loading={saving}>
-                {editing ? "Save changes" : "Create course"}
+                {editing ? "Save changes" : "Create catalog item"}
               </Button>
             </DialogFooter>
           </form>

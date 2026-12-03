@@ -11,8 +11,9 @@ import {
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useSearchParams } from "next/navigation";
 
 import { PageHeader } from "@/components/common/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +47,9 @@ interface FaceResult {
   score?: number;
 }
 
-export default function FaceAttendancePage() {
+function FaceAttendanceContent() {
+  const searchParams = useSearchParams();
+  const requestedSessionId = searchParams.get("session_id") ?? "";
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [cameraState, setCameraState] = useState<"idle" | "starting" | "active" | "error">("idle");
@@ -66,9 +69,15 @@ export default function FaceAttendancePage() {
   );
 
   useEffect(() => {
-    const firstId = (sessions.data ?? []).find((session) => session.require_face)?.id;
-    if (!selectedId && firstId) setSelectedId(firstId);
-  }, [selectedId, sessions.data]);
+    const faceSessions = (sessions.data ?? []).filter((session) => session.require_face);
+    setSelectedId((current) =>
+      faceSessions.some((session) => session.id === current)
+        ? current
+        : faceSessions.find((session) => session.id === requestedSessionId)?.id ??
+          faceSessions[0]?.id ??
+          "",
+    );
+  }, [requestedSessionId, sessions.data]);
 
   useEffect(() => {
     setLocation(null);
@@ -359,7 +368,7 @@ export default function FaceAttendancePage() {
                     Face check-in opens when your professor starts a session with face enabled.
                   </p>
                   <Button variant="ghost" size="sm" className="mt-3" asChild>
-                    <Link href="/student/scan">Scan QR instead</Link>
+                    <Link href="/student/check-in">Return to check-in</Link>
                   </Button>
                 </div>
               ) : (
@@ -414,16 +423,20 @@ export default function FaceAttendancePage() {
               <p>Frames are used only for this verification request and discarded after submission.</p>
               <p>Active challenges help confirm that a real person is present.</p>
               <p className="mt-3 rounded-md bg-muted/40 p-3">
-                Camera unavailable? Ask your professor to mark you manually or use{" "}
-                <Link href="/student/scan" className="font-semibold text-primary hover:underline">
-                  QR check-in
-                </Link>
-                .
+                Camera unavailable? This session requires face verification. Ask your professor to mark you manually.
               </p>
             </CardContent>
           </Card>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function FaceAttendancePage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading check-in…</div>}>
+      <FaceAttendanceContent />
+    </Suspense>
   );
 }

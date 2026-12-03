@@ -72,8 +72,7 @@ export const navigation: Record<Role, NavGroup[]> = {
         { label: "Program builder", href: "/admin/programs", icon: GraduationCap },
         { label: "Faculty", href: "/admin/faculty", icon: Users },
         { label: "Class assignments", href: "/admin/faculty-assignments", icon: ClipboardList },
-        { label: "Courses", href: "/admin/courses", icon: BookOpen },
-        { label: "Subjects", href: "/admin/subjects", icon: BookOpen },
+        { label: "Courses & subjects", href: "/admin/courses", icon: BookOpen },
         { label: "Classes", href: "/admin/classes", icon: GraduationCap },
         { label: "Classrooms", href: "/admin/classrooms", icon: Settings2 },
         { label: "Timetable", href: "/admin/timetable", icon: CalendarClock },
@@ -109,7 +108,6 @@ export const navigation: Record<Role, NavGroup[]> = {
     {
       label: "Insights",
       items: [
-        { label: "History", href: "/professor/history", icon: History },
         { label: "Reports", href: "/professor/reports", icon: BarChart3 },
         {
           label: "Correction reviews",
@@ -144,8 +142,7 @@ export const navigation: Record<Role, NavGroup[]> = {
     {
       label: "Check in",
       items: [
-        { label: "Scan QR", href: "/student/scan", icon: QrCode },
-        { label: "Face check-in", href: "/student/face-attendance", icon: ScanFace },
+        { label: "Check in", href: "/student/check-in", icon: QrCode },
         { label: "Register face", href: "/student/face-register", icon: Camera },
       ],
     },
@@ -192,11 +189,10 @@ export const quickActions: Record<Role, NavItem[]> = {
   professor: [
     { label: "New session", href: "/professor/sessions", icon: CalendarClock },
     { label: "View students", href: "/professor/students", icon: Users },
-    { label: "History", href: "/professor/history", icon: ClipboardList },
+    { label: "Attendance records", href: "/professor/history", icon: ClipboardList },
   ],
   student: [
-    { label: "Scan QR", href: "/student/scan", icon: QrCode },
-    { label: "Face check-in", href: "/student/face-attendance", icon: ScanFace },
+    { label: "Check in", href: "/student/check-in", icon: QrCode },
     { label: "My history", href: "/student/history", icon: History },
   ],
 };

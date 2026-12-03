@@ -13,6 +13,7 @@ from app.core.audit import write_audit_log
 from app.core.deps import DB_Dependency, professor_profile, require_professor_or_admin
 from app.core.errors import AppError
 from app.models import ReportPreset, ScheduledExportRun, ScheduledReportExport, User
+from app.schemas.attendance import AttendanceMethod
 from app.schemas.common import Page, paginate
 from app.schemas.reports import (
     ReportPeriod,
@@ -82,6 +83,7 @@ def summary(
     student_id: str | None = None,
     professor_id: str | None = None,
     status: str | None = Query(None, pattern="^(present|late|absent|excused)$"),
+    method: AttendanceMethod | None = None,
     from_date: datetime | None = None,
     to_date: datetime | None = None,
     search: str | None = Query(None, max_length=100),
@@ -93,6 +95,7 @@ def summary(
         student_id=student_id,
         professor_id=professor_id,
         status=status,
+        method=method,
         from_date=from_date,
         to_date=to_date,
         search=search,
@@ -113,6 +116,7 @@ def records(
     student_id: str | None = None,
     professor_id: str | None = None,
     status: str | None = Query(None, pattern="^(present|late|absent|excused)$"),
+    method: AttendanceMethod | None = None,
     from_date: datetime | None = None,
     to_date: datetime | None = None,
     search: str | None = Query(None, max_length=100),
@@ -127,6 +131,7 @@ def records(
         student_id=student_id,
         professor_id=professor_id,
         status=status,
+        method=method,
         from_date=from_date,
         to_date=to_date,
         search=search,
@@ -155,6 +160,7 @@ def export(
     student_id: str | None = None,
     professor_id: str | None = None,
     status: str | None = Query(None, pattern="^(present|late|absent|excused)$"),
+    method: AttendanceMethod | None = None,
     from_date: datetime | None = None,
     to_date: datetime | None = None,
     search: str | None = Query(None, max_length=100),
@@ -168,6 +174,7 @@ def export(
         student_id=student_id,
         professor_id=professor_id,
         status=status,
+        method=method,
         from_date=from_date,
         to_date=to_date,
         search=search,

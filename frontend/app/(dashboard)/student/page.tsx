@@ -76,7 +76,7 @@ export default function StudentDashboardPage() {
         actions={
           <>
             <Button asChild>
-              <Link href="/student/scan">Check in now</Link>
+              <Link href="/student/check-in">Check in now</Link>
             </Button>
             <Button variant="outline" onClick={dashboard.reload}>
               <RefreshCw /> Refresh
@@ -116,14 +116,7 @@ export default function StudentDashboardPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <Button asChild size="sm">
-                <Link href={liveSession.require_face ? "/student/face-attendance" : "/student/scan"}>
-                  {liveSession.require_face ? "Face check-in" : "Scan QR"}
-                </Link>
-              </Button>
-              <Button asChild variant="outline" size="sm">
-                <Link href={liveSession.require_face ? "/student/scan" : "/student/face-attendance"}>
-                  {liveSession.require_face ? "Scan page" : "Face check-in"}
-                </Link>
+                <Link href="/student/check-in">Continue to check-in</Link>
               </Button>
             </div>
           </CardHeader>

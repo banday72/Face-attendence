@@ -35,6 +35,7 @@ class ReportFilters:
     student_id: str | None = None
     professor_id: str | None = None
     status: str | None = None
+    method: str | None = None
     from_date: datetime | None = None
     to_date: datetime | None = None
     search: str | None = None
@@ -92,6 +93,8 @@ def records_query(db: Session, filters: ReportFilters) -> Select:
         conditions.append(professor_class_filter(filters.scope_professor_id))
     if filters.status:
         conditions.append(AttendanceRecord.status == filters.status)
+    if filters.method:
+        conditions.append(AttendanceRecord.method == filters.method)
     if filters.from_date:
         conditions.append(AttendanceRecord.marked_at >= filters.from_date)
     if filters.to_date:

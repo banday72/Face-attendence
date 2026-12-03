@@ -46,6 +46,28 @@ def test_report_summary_records_and_exports(client: TestClient, db_session: Sess
     assert records.json()["total"] == 1
     assert records.json()["items"][0]["university_id"] == "STU-001"
 
+    qr_records = client.get(
+        "/api/v1/reports/records",
+        headers=admin_headers,
+        params={"method": "qr"},
+    )
+    assert qr_records.status_code == 200
+    assert qr_records.json()["total"] == 1
+    face_records = client.get(
+        "/api/v1/reports/records",
+        headers=admin_headers,
+        params={"method": "face"},
+    )
+    assert face_records.status_code == 200
+    assert face_records.json()["total"] == 0
+    face_summary = client.get(
+        "/api/v1/reports/summary",
+        headers=admin_headers,
+        params={"period": "daily", "method": "face"},
+    )
+    assert face_summary.status_code == 200
+    assert face_summary.json()["total_records"] == 0
+
     professor_summary = client.get("/api/v1/reports/summary?period=daily", headers=professor_headers)
     assert professor_summary.status_code == 200
     assert professor_summary.json()["total_records"] == 1
