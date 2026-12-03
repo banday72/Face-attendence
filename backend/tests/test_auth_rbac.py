@@ -69,6 +69,47 @@ def test_public_health_and_auth_flow(client: TestClient, db_session: Session) ->
     assert me.json()["university_id"] == "STU-NEW"
 
 
+def test_successful_logins_are_audited_for_all_roles(
+    client: TestClient, db_session: Session
+) -> None:
+    users = [
+        create_user(
+            db_session,
+            email=f"{role}.login@university.edu",
+            password="Login123!",
+            role=role,
+            full_name=f"{role.title()} Login",
+        )
+        for role in ("admin", "professor", "student")
+    ]
+    admin_headers: dict[str, str] = {}
+    for user in users:
+        response = client.post(
+            "/api/v1/auth/login",
+            json={"email": user.email, "password": "Login123!"},
+        )
+        assert response.status_code == 200, response.text
+        if user.role == "admin":
+            admin_headers = {
+                "Authorization": f"Bearer {response.json()['access_token']}"
+            }
+
+    logs = client.get(
+        "/api/v1/admin/audit-logs",
+        headers=admin_headers,
+        params={"action": "auth.login"},
+    )
+    assert logs.status_code == 200, logs.text
+    events = {item["actor_user_id"]: item for item in logs.json()["items"]}
+    for user in users:
+        event = events[user.id]
+        assert event["action"] == "auth.login"
+        assert event["entity_type"] == "user"
+        assert event["entity_id"] == user.id
+        assert event["actor"]["full_name"] == user.full_name
+        assert event["after_json"]["role"] == user.role
+
+
 def test_change_password_revokes_sessions_and_requires_current(
     client: TestClient, db_session: Session
 ) -> None:

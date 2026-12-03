@@ -27,4 +27,7 @@ class AuditLog(UUIDPrimaryKeyMixin, Base):
     user_agent: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
-    actor: Mapped[User | None] = relationship(back_populates="audit_logs")
+    actor: Mapped[User | None] = relationship(
+        back_populates="audit_logs",
+        lazy="selectin",
+    )

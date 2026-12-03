@@ -70,7 +70,7 @@ export default function AuditLogsPage() {
       <PageHeader
         eyebrow="Governance"
         title="Audit logs"
-        description="Review every administrative change with actor, reason, and before/after values."
+        description="Review successful account sign-ins and administrative changes with actor and event details."
         actions={
           <Button variant="outline" onClick={resource.reload}>
             <RefreshCw /> Refresh
@@ -104,9 +104,9 @@ export default function AuditLogsPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All actions</SelectItem>
-              {["create", "update", "delete", "correction", "enroll", "unenroll"].map((item) => (
+              {["create", "update", "delete", "correction", "enroll", "unenroll", "auth.login"].map((item) => (
                 <SelectItem key={item} value={item}>
-                  {item[0].toUpperCase() + item.slice(1)}
+                  {item === "auth.login" ? "Successful login" : item[0].toUpperCase() + item.slice(1)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -180,7 +180,14 @@ export default function AuditLogsPage() {
                             <span className="flex size-8 items-center justify-center rounded-lg bg-muted">
                               <ScrollText className="size-3.5 text-muted-foreground" />
                             </span>
-                            <span className="font-medium">{log.actor_name || "System"}</span>
+                            <span>
+                              <span className="block font-medium">{log.actor_name || "System"}</span>
+                              {log.action === "auth.login" && typeof log.after?.role === "string" ? (
+                                <span className="text-xs capitalize text-muted-foreground">
+                                  {log.after.role}
+                                </span>
+                              ) : null}
+                            </span>
                           </div>
                         </TableCell>
                         <TableCell>

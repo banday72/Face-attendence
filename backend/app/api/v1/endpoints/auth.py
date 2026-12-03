@@ -367,6 +367,16 @@ def login(payload: LoginIn, request: Request, response: Response, db: DB_Depende
         raise AppError(403, "forbidden", "Account is disabled")
     refresh = _issue_refresh_token(db, user)
     auth = _auth_out(db, user)
+    write_audit_log(
+        db,
+        action="auth.login",
+        entity_type="user",
+        entity_id=user.id,
+        actor=user,
+        after={"role": user.role},
+        reason="Successful login",
+        request=request,
+    )
     db.commit()
     _set_refresh_cookie(response, refresh)
     return auth

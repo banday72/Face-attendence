@@ -500,9 +500,14 @@ class ScheduleOut(ORMModel):
     created_at: datetime
 
 
+class AuditActorOut(ORMModel):
+    full_name: str
+
+
 class AuditLogOut(ORMModel):
     id: str
     actor_user_id: str | None
+    actor: AuditActorOut | None = None
     action: str
     entity_type: str
     entity_id: str | None
