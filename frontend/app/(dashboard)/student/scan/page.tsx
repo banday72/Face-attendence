@@ -259,7 +259,9 @@ export default function StudentScanPage() {
             <CardTitle className="flex items-center gap-2">
               <ScanLine className="size-4 text-primary" /> Camera scanner
             </CardTitle>
-            <CardDescription>Scanning stops automatically after a code is detected.</CardDescription>
+            <CardDescription>
+              Keep the QR centered and steady; scanning stops automatically when it is detected.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-border bg-slate-950">

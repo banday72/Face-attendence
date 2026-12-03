@@ -2,17 +2,26 @@ import jsQR from "jsqr";
 
 import { QR_TOKEN_PREFIX } from "@/lib/constants";
 
+const MAX_SCAN_DIMENSION = 960;
+const SCAN_INTERVAL_MS = 120;
+
 export function decodeQr(
   video: HTMLVideoElement,
   canvas: HTMLCanvasElement,
 ): string | null {
   if (!video.videoWidth || !video.videoHeight) return null;
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
+  const scale = Math.min(
+    1,
+    MAX_SCAN_DIMENSION / Math.max(video.videoWidth, video.videoHeight),
+  );
+  const width = Math.round(video.videoWidth * scale);
+  const height = Math.round(video.videoHeight * scale);
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return null;
-  context.drawImage(video, 0, 0, canvas.width, canvas.height);
-  const image = context.getImageData(0, 0, canvas.width, canvas.height);
+  context.drawImage(video, 0, 0, width, height);
+  const image = context.getImageData(0, 0, width, height);
   const result = jsQR(image.data, image.width, image.height, {
     inversionAttempts: "attemptBoth",
   });
@@ -26,12 +35,17 @@ export function startQrScanner(
 ): () => void {
   let active = true;
   let frame = 0;
-  const tick = () => {
+  let lastScanAt = 0;
+  const tick = (timestamp: number) => {
     if (!active) return;
-    const payload = decodeQr(video, canvas);
-    if (payload) {
-      onDetected(payload);
-      return;
+    if (timestamp - lastScanAt >= SCAN_INTERVAL_MS) {
+      lastScanAt = timestamp;
+      const payload = decodeQr(video, canvas);
+      if (payload) {
+        active = false;
+        onDetected(payload);
+        return;
+      }
     }
     frame = window.requestAnimationFrame(tick);
   };
@@ -43,7 +57,9 @@ export function startQrScanner(
 }
 
 export function cleanQrPayload(value: string): string {
-  return value.replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+  const cleaned = value.replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+  if (!cleaned) return "";
+  return cleaned.startsWith(QR_TOKEN_PREFIX) ? cleaned : `${QR_TOKEN_PREFIX}${cleaned}`;
 }
 
 export function displayToken(payload: string): string {

@@ -9,7 +9,7 @@ import { displayToken } from "@/lib/qr";
 const navy = "#0b1f3a";
 const cream = "#f8f3e8";
 
-export function QrDisplay({ payload, size = 220 }: { payload?: string; size?: number }) {
+export function QrDisplay({ payload, size = 300 }: { payload?: string; size?: number }) {
   const [image, setImage] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
