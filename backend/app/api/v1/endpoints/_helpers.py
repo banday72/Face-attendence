@@ -103,6 +103,7 @@ def serialize_session(db: Session, session: AttendanceSession) -> SessionOut:
         status=cast(SessionStatus, session.status),
         require_face=session.require_face,
         require_location=session.require_location,
+        location_radius_meters=session.location_radius_meters,
         late_minutes=session.late_minutes,
         qr_validity_seconds=session.qr_validity_seconds,
         qr_refresh_seconds=session.qr_refresh_seconds,

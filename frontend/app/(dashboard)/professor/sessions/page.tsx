@@ -53,6 +53,7 @@ import {
 } from "@/components/ui/table";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { sessionQrStorageKey } from "@/lib/constants";
+import { requireCurrentLocation } from "@/lib/location";
 import { useResource } from "@/lib/hooks";
 import {
   normalizeClass,
@@ -80,7 +81,6 @@ interface SessionForm {
   late_minutes: string;
   qr_validity_seconds: string;
   qr_refresh_seconds: string;
-  require_location: boolean;
   require_face: boolean;
   challenge: SessionChallenge;
 }
@@ -93,7 +93,6 @@ const defaultForm: SessionForm = {
   late_minutes: "10",
   qr_validity_seconds: "300",
   qr_refresh_seconds: "60",
-  require_location: true,
   require_face: true,
   challenge: "turn_left",
 };
@@ -175,7 +174,7 @@ function SessionsContent() {
         late_minutes: Number(form.late_minutes),
         qr_validity_seconds: Number(form.qr_validity_seconds),
         qr_refresh_seconds: Number(form.qr_refresh_seconds),
-        require_location: form.require_location,
+        require_location: true,
         require_face: form.require_face,
         ...(form.require_face ? { challenge: form.challenge } : {}),
       });
@@ -193,7 +192,8 @@ function SessionsContent() {
   const runAction = async (session: Session, action: "start" | "qr/refresh" | "close") => {
     setBusyId(session.id);
     try {
-      const response = await api.post<unknown>(`/sessions/${session.id}/${action}`);
+      const body = action === "start" ? await requireCurrentLocation() : undefined;
+      const response = await api.post<unknown>(`/sessions/${session.id}/${action}`, body);
       if (action === "start") {
         const qr = normalizeQrPayload(response);
         if (qr) {
@@ -485,15 +485,13 @@ function SessionsContent() {
             </FormField>
             <div className="flex items-center justify-between rounded-md border border-border p-3">
               <div>
-                <p className="text-sm font-medium">Require location</p>
-                <p className="text-xs text-muted-foreground">Check GPS distance from the classroom.</p>
+                <p className="text-sm font-medium">GPS boundary</p>
+                <p className="text-xs text-muted-foreground">Required within 55m of where the session starts.</p>
               </div>
               <Switch
-                checked={form.require_location}
-                onCheckedChange={(checked) =>
-                  setForm((current) => ({ ...current, require_location: checked }))
-                }
-                aria-label="Require location"
+                checked
+                disabled
+                aria-label="GPS boundary required"
               />
             </div>
             <div className="flex items-center justify-between rounded-md border border-border p-3">

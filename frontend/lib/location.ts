@@ -12,6 +12,12 @@ export interface LocationReading {
   message?: string;
 }
 
+export interface RequiredLocation {
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+}
+
 export function isGeolocationSupported(): boolean {
   return typeof navigator !== "undefined" && "geolocation" in navigator;
 }
@@ -48,4 +54,16 @@ export async function getCurrentLocation(
       options,
     );
   });
+}
+
+export async function requireCurrentLocation(): Promise<RequiredLocation> {
+  const reading = await getCurrentLocation();
+  if (reading.latitude === undefined || reading.longitude === undefined) {
+    throw new Error(reading.message ?? "Allow location access to continue.");
+  }
+  return {
+    latitude: reading.latitude,
+    longitude: reading.longitude,
+    accuracy: reading.accuracy ?? 0,
+  };
 }

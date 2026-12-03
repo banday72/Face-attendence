@@ -109,16 +109,16 @@ Legacy weekly timetable entries use `day_of_week` `0=Monday` through `6=Sunday`,
 | GET | `/sessions` | professor/admin | Paginated session list with `class_id` and `status` filters; professors see only owned classes |
 | POST | `/sessions` | professor/admin | Create a session with class, classroom, `starts_at`, `ends_at`, lateness, QR refresh, and face/location policy |
 | GET | `/sessions/{id}` | owner/admin | Session detail and live counts |
-| POST | `/sessions/{id}/start` | owner/admin | Opens a session and generates the first opaque QR token |
+| POST | `/sessions/{id}/start` | owner/admin | Requires the professor's `{ "latitude": 0, "longitude": 0, "accuracy": 0 }`, saves the start location, applies a fixed 55-meter geofence, and generates the first opaque QR token |
 | POST | `/sessions/{id}/qr/refresh` | owner/admin | Invalidates old token and returns a new QR payload |
 | POST | `/sessions/{id}/close` | owner/admin | Closes session, blocks check-ins, and marks absent students |
 | GET | `/sessions/{id}/attendance` | owner/admin | Paginated live attendance roster |
 | GET | `/sessions/active` | student | Active sessions for enrolled classes |
 | POST | `/attendance/qr` | student | `{ "token": "...", "latitude": 0, "longitude": 0, "accuracy": 0 }` |
 
-QR payload contains only a versioned, random token (`uat:v1:<token>`). The database stores a SHA-256 hash of the token. Tokens are single-purpose, expire, are rotated on refresh, and are validated entirely on the backend. `qr_validity_seconds` has a 300-second (5-minute) minimum; the default is 300 seconds. Each token may be used only once per student per session. Enrollment, session state, expiry, and classroom radius are checked server-side.
+QR payload contains only a versioned, random token (`uat:v1:<token>`). The database stores a SHA-256 hash of the token. Tokens are single-purpose, expire, are rotated on refresh, and are validated entirely on the backend. `qr_validity_seconds` has a 300-second (5-minute) minimum; the default is 300 seconds. Each token may be used only once per student per session. Enrollment, session state, expiry, and the 55-meter session-start geofence are checked server-side.
 
-Location results are `verified`, `out_of_range`, `unavailable`, or `not_required`. `require_location` applies to both QR and face check-ins; out-of-range check-ins are rejected with `403 location_out_of_range`. QR check-ins send location fields with the token; face check-ins send the same fields alongside frames. `latitude`, `longitude`, and `accuracy` are optional when a session does not require location. GPS is treated as one signal, not proof of presence; short-lived tokens and active liveness checks are additional signals.
+Location results are `verified`, `out_of_range`, `unavailable`, or `not_required`. Starting a session requires a GPS fix with accuracy no worse than 55 meters and records that point as the geofence center. Every QR and face check-in requires a fresh GPS fix within 55 meters of that center; out-of-range check-ins are rejected with `403 location_out_of_range`. GPS is treated as one signal, not proof of presence; short-lived tokens and active liveness checks are additional signals.
 
 ## Professor tools
 

@@ -18,6 +18,7 @@ class SessionCreate(StrictModel):
     ends_at: datetime
     require_face: bool = False
     require_location: bool = True
+    location_radius_meters: float | None = Field(default=None, ge=1, le=10000)
     late_minutes: int | None = Field(default=None, ge=0, le=240)
     qr_validity_seconds: int | None = Field(default=None, ge=300, le=3600)
     qr_refresh_seconds: int | None = Field(default=None, ge=1, le=3600)
@@ -49,6 +50,7 @@ class SessionOut(StrictModel):
     status: SessionStatus
     require_face: bool
     require_location: bool
+    location_radius_meters: float | None = None
     late_minutes: int
     qr_validity_seconds: int
     qr_refresh_seconds: int
@@ -68,6 +70,12 @@ class QRPayloadOut(StrictModel):
     refresh_after_seconds: int
 
 
+class StartSessionIn(StrictModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    accuracy: float | None = Field(default=None, ge=0)
+
+
 class StartSessionOut(StrictModel):
     session: SessionOut
     qr: QRPayloadOut
@@ -83,6 +91,7 @@ class ActiveSessionOut(StrictModel):
     ends_at: datetime
     require_face: bool
     require_location: bool
+    location_radius_meters: float | None = None
     challenge: str | None
     classroom_id: str | None
     classroom_name: str | None = None

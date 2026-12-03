@@ -54,6 +54,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/api";
 import { LIVE_REFRESH_MS, sessionQrStorageKey } from "@/lib/constants";
+import { requireCurrentLocation } from "@/lib/location";
 import { useResource } from "@/lib/hooks";
 import {
   normalizeMarkAbsentResult,
@@ -156,7 +157,8 @@ export default function SessionMonitorPage() {
   const runAction = async (action: "start" | "qr/refresh" | "close") => {
     setBusy(action);
     try {
-      const response = await api.post<unknown>(`/sessions/${sessionId}/${action}`);
+      const body = action === "start" ? await requireCurrentLocation() : undefined;
+      const response = await api.post<unknown>(`/sessions/${sessionId}/${action}`, body);
       if (action === "close") {
         setQr(null);
         sessionStorage.removeItem(sessionQrStorageKey(sessionId));
@@ -368,7 +370,7 @@ export default function SessionMonitorPage() {
                     </div>
                     <div className="flex justify-between">
                       <span>Location</span>
-                      <span>{data.session.require_location ? "Required" : "Not required"}</span>
+                      <span>Required · 55m from session start</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Face check-in</span>

@@ -265,7 +265,11 @@ def create_session_record(db: Session, data: dict[str, object], **overrides: obj
 
 
 def start_session_via_api(client: TestClient, session_id: str, headers: dict[str, str]) -> dict[str, str]:
-    response = client.post(f"/api/v1/sessions/{session_id}/start", headers=headers)
+    response = client.post(
+        f"/api/v1/sessions/{session_id}/start",
+        headers=headers,
+        json={"latitude": 37.7749, "longitude": -122.4194, "accuracy": 5},
+    )
     assert response.status_code == 200, response.text
     return response.json()["qr"]["qr_payload"]
 

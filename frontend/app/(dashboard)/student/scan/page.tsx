@@ -50,7 +50,6 @@ export default function StudentScanPage() {
   const [cameraState, setCameraState] = useState<"idle" | "starting" | "active" | "error">("idle");
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [location, setLocation] = useState<LocationReading | null>(null);
-  const [includeLocation, setIncludeLocation] = useState(true);
   const [token, setToken] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<CheckInResult | null>(null);
@@ -83,24 +82,16 @@ export default function StudentScanPage() {
       setFormError(null);
       setResult(null);
       try {
-        let reading = location;
-        if (
-          includeLocation &&
-          (!reading || reading.latitude === undefined || reading.longitude === undefined)
-        ) {
-          reading = await captureLocation();
+        const reading = await captureLocation();
+        if (reading.latitude === undefined || reading.longitude === undefined) {
+          throw new Error(reading.message ?? "Allow location access to check in.");
         }
-        const body: Record<string, unknown> = { token: clean };
-        if (
-          includeLocation &&
-          reading &&
-          reading.latitude !== undefined &&
-          reading.longitude !== undefined
-        ) {
-          body.latitude = reading.latitude;
-          body.longitude = reading.longitude;
-          body.accuracy = reading.accuracy ?? 0;
-        }
+        const body: Record<string, unknown> = {
+          token: clean,
+          latitude: reading.latitude,
+          longitude: reading.longitude,
+          accuracy: reading.accuracy ?? 0,
+        };
         const response = await api.post<unknown>("/attendance/qr", body);
         const envelope = isRecord(response) ? response : {};
         const status = pick(envelope, ["status"], "present").toLowerCase() as AttendanceStatus;
@@ -121,7 +112,7 @@ export default function StudentScanPage() {
         setSubmitting(false);
       }
     },
-    [captureLocation, includeLocation, location],
+    [captureLocation],
   );
 
   useEffect(() => {
@@ -159,7 +150,7 @@ export default function StudentScanPage() {
           void submitRef.current(payload);
         },
       );
-      if (includeLocation && !location) {
+      if (!location) {
         await captureLocation();
       }
     } catch (error) {
@@ -180,7 +171,7 @@ export default function StudentScanPage() {
       <PageHeader
         eyebrow="Check in"
         title="Scan attendance QR"
-        description="Point your camera at the QR code shown in class. Location is captured only when you allow it."
+        description="Check-ins require GPS within 55m of where the professor started the session."
       />
 
       <Card>
@@ -234,7 +225,7 @@ export default function StudentScanPage() {
                       )}
                       {session.require_location ? (
                         <Badge variant="outline" className="text-[10px]">
-                          <MapPin className="size-3" /> GPS
+                          <MapPin className="size-3" /> GPS · 55m
                         </Badge>
                       ) : null}
                     </div>
@@ -345,20 +336,13 @@ export default function StudentScanPage() {
                 <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/25 bg-destructive/5 p-2.5 text-destructive">
                   <CircleAlert className="mt-0.5 size-4 shrink-0" />
                   <span>
-                    Location could not be captured. Check-in will continue without it; if your
-                    session requires location, ask your professor for the manual option.
+                    Location could not be captured. Check your location settings and try again.
                   </span>
                 </div>
               ) : null}
-              <label className="mt-3 flex cursor-pointer items-center gap-2 text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={includeLocation}
-                  onChange={(event) => setIncludeLocation(event.target.checked)}
-                  className="size-3.5 accent-primary"
-                />
-                Include location with check-in
-              </label>
+              <p className="mt-3 text-muted-foreground">
+                GPS is required for every check-in. Be within 55m of the session start location.
+              </p>
             </div>
           </CardContent>
         </Card>

@@ -3,11 +3,11 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from app.core.config import Settings, settings
 from app.core.errors import AppError
 from app.models import AttendanceSession
 
 EARTH_RADIUS_METERS = 6_371_000.0
+SESSION_LOCATION_RADIUS_METERS = 55.0
 
 
 @dataclass(frozen=True)
@@ -28,10 +28,10 @@ def haversine_distance(latitude1: float, longitude1: float, latitude2: float, lo
     return 2 * EARTH_RADIUS_METERS * math.asin(math.sqrt(a))
 
 
-def effective_radius(session: AttendanceSession, config: Settings = settings) -> float:
-    if session.classroom is None:
-        raise AppError(422, "validation_error", "Session classroom is not configured for location checks")
-    return float(session.classroom.radius_override_meters or config.allowed_classroom_radius_meters)
+def effective_radius(session: AttendanceSession) -> float:
+    if session.location_radius_meters is not None:
+        return float(session.location_radius_meters)
+    return SESSION_LOCATION_RADIUS_METERS
 
 
 def verify_location(
@@ -39,15 +39,11 @@ def verify_location(
     latitude: float | None,
     longitude: float | None,
     accuracy: float | None,
-    config: Settings = settings,
 ) -> LocationResult:
-    if not session.require_location:
+    if not session.require_location and not session.require_face:
         return LocationResult("not_required", None, None)
 
-    classroom = session.classroom
-    if classroom is None:
-        raise AppError(422, "validation_error", "Session classroom is not configured for location checks")
-    radius = effective_radius(session, config)
+    radius = effective_radius(session)
     if latitude is None or longitude is None:
         raise AppError(
             422,
@@ -55,25 +51,28 @@ def verify_location(
             "Location coordinates are required for this session",
             {"location_status": "unavailable"},
         )
-    if accuracy is not None and accuracy > radius * 2:
+    if accuracy is not None and accuracy > radius:
         raise AppError(
             422,
             "validation_error",
-            "GPS accuracy is too low to verify classroom presence",
+            "GPS accuracy is too low to verify session location",
             {"location_status": "unavailable", "accuracy": accuracy},
         )
 
-    distance = haversine_distance(
-        latitude,
-        longitude,
-        float(classroom.latitude),
-        float(classroom.longitude),
-    )
+    if session.start_latitude is not None and session.start_longitude is not None:
+        center_latitude = float(session.start_latitude)
+        center_longitude = float(session.start_longitude)
+    elif session.classroom is not None:
+        center_latitude = float(session.classroom.latitude)
+        center_longitude = float(session.classroom.longitude)
+    else:
+        raise AppError(422, "validation_error", "Session location is not configured")
+    distance = haversine_distance(latitude, longitude, center_latitude, center_longitude)
     if distance > radius:
         raise AppError(
             403,
             "location_out_of_range",
-            "You are outside the configured classroom radius",
+            "You are outside the 55-meter session radius",
             {
                 "location_status": "out_of_range",
                 "distance_meters": round(distance, 2),

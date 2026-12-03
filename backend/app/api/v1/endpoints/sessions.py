@@ -36,9 +36,10 @@ from app.schemas.session import (
     QRPayloadOut,
     SessionCreate,
     SessionOut,
+    StartSessionIn,
     StartSessionOut,
 )
-from app.services import attendance_service, qr_service
+from app.services import attendance_service, location_service, qr_service
 from app.services.class_service import professor_class_filter
 from app.utils.uuid import new_uuid, utcnow
 
@@ -71,6 +72,7 @@ def create_session(
         status="scheduled",
         require_face=payload.require_face,
         require_location=payload.require_location,
+        location_radius_meters=payload.location_radius_meters,
         late_minutes=payload.late_minutes
         if payload.late_minutes is not None
         else settings.default_late_minutes,
@@ -100,6 +102,7 @@ def create_session(
             "ends_at": session.ends_at.isoformat(),
             "require_face": session.require_face,
             "require_location": session.require_location,
+            "location_radius_meters": session.location_radius_meters,
         },
         request=request,
     )
@@ -164,6 +167,9 @@ def active_sessions(
         class_ = session.class_
         course = class_.course if class_ else None
         classroom = session.classroom
+        radius = None
+        if session.require_location:
+            radius = location_service.effective_radius(session)
         items.append(
             ActiveSessionOut(
                 id=session.id,
@@ -175,11 +181,20 @@ def active_sessions(
                 ends_at=session.ends_at,
                 require_face=session.require_face,
                 require_location=session.require_location,
+                location_radius_meters=radius,
                 challenge=session.challenge,
                 classroom_id=session.classroom_id,
                 classroom_name=classroom.name if classroom else None,
-                latitude=classroom.latitude if classroom else None,
-                longitude=classroom.longitude if classroom else None,
+                latitude=(
+                    session.start_latitude
+                    if session.start_latitude is not None
+                    else (classroom.latitude if classroom else None)
+                ),
+                longitude=(
+                    session.start_longitude
+                    if session.start_longitude is not None
+                    else (classroom.longitude if classroom else None)
+                ),
             )
         )
     return Page[ActiveSessionOut](
@@ -202,6 +217,7 @@ def get_session(
 @router.post("/{session_id}/start", response_model=StartSessionOut)
 def start_session(
     session_id: str,
+    payload: StartSessionIn,
     request: Request,
     db: DB_Dependency,
     user: User = Depends(require_professor_or_admin),
@@ -209,6 +225,20 @@ def start_session(
     session = assert_professor_owns_session(db, user, session_id)
     if session.status != "scheduled":
         raise AppError(409, "conflict", "Only scheduled sessions can be started", {"status": session.status})
+    if (
+        payload.accuracy is not None
+        and payload.accuracy > location_service.SESSION_LOCATION_RADIUS_METERS
+    ):
+        raise AppError(
+            422,
+            "validation_error",
+            "GPS accuracy is too low to set the session location",
+            {"location_status": "unavailable", "accuracy": payload.accuracy},
+        )
+    session.start_latitude = payload.latitude
+    session.start_longitude = payload.longitude
+    session.location_radius_meters = location_service.SESSION_LOCATION_RADIUS_METERS
+    session.require_location = True
     session.status = "active"
     session.updated_at = utcnow()
     issued = qr_service.issue_qr(db, session)
@@ -218,7 +248,11 @@ def start_session(
         entity_type="attendance_session",
         entity_id=session.id,
         actor=user,
-        after={"status": "active", "qr_generation": issued.generation},
+        after={
+            "status": "active",
+            "qr_generation": issued.generation,
+            "location_radius_meters": session.location_radius_meters,
+        },
         request=request,
     )
     db.commit()

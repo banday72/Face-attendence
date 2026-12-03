@@ -59,7 +59,7 @@ def test_qr_duplicate_and_expired_tokens(client: TestClient, db_session: Session
     assert expired.json()["error"]["code"] == "session_expired"
 
 
-def test_qr_check_in_without_coordinates_when_location_not_required(
+def test_qr_check_in_requires_location_even_when_session_toggle_is_off(
     client: TestClient, db_session: Session
 ) -> None:
     data = create_academic_data(db_session)
@@ -68,14 +68,26 @@ def test_qr_check_in_without_coordinates_when_location_not_required(
     token = start_session_via_api(client, session.id, professor_headers)
     student_headers = login_headers(client, "enrolled@university.edu", "Student123!")
 
-    response = client.post(
+    missing_location = client.post(
         "/api/v1/attendance/qr",
         headers=student_headers,
         json={"token": token},
     )
+    assert missing_location.status_code == 422
+
+    response = client.post(
+        "/api/v1/attendance/qr",
+        headers=student_headers,
+        json={
+            "token": token,
+            "latitude": 37.7749,
+            "longitude": -122.4194,
+            "accuracy": 5,
+        },
+    )
     assert response.status_code == 201, response.text
     assert response.json()["status"] == "present"
-    assert response.json()["location_status"] == "not_required"
+    assert response.json()["location_status"] == "verified"
 
 
 def test_qr_check_in_requires_coordinates_when_session_requires_location(
@@ -178,15 +190,48 @@ def test_mid_session_enrollment_not_marked_absent(client: TestClient, db_session
 def test_location_radius_verification(db_session: Session) -> None:
     data = create_academic_data(db_session)
     session = create_session_record(db_session, data)
+    session.start_latitude = 37.775
+    session.start_longitude = -122.42
+    session.location_radius_meters = 55
 
-    verified = location_service.verify_location(session, 37.77491, -122.41941, 5)
+    verified = location_service.verify_location(session, 37.7752, -122.42, 5)
     assert verified.status == "verified"
-    assert verified.distance_meters is not None and verified.distance_meters < 10
+    assert verified.distance_meters is not None and verified.distance_meters < 55
+
+    with pytest.raises(AppError) as poor_accuracy:
+        location_service.verify_location(session, 37.775, -122.42, 56)
+    assert poor_accuracy.value.details["location_status"] == "unavailable"
+
+    with pytest.raises(AppError) as outside_radius:
+        location_service.verify_location(session, 37.77551, -122.42, 5)
+    assert outside_radius.value.code == "location_out_of_range"
+    assert outside_radius.value.details["radius_meters"] == 55
 
     with pytest.raises(AppError) as exc:
         location_service.verify_location(session, 40.7128, -74.0060, 5)
     assert exc.value.code == "location_out_of_range"
     assert exc.value.status_code == 403
+
+
+def test_session_start_records_fixed_geofence_origin(
+    client: TestClient, db_session: Session
+) -> None:
+    data = create_academic_data(db_session)
+    session = create_session_record(db_session, data, require_location=False)
+    professor_headers = login_headers(client, "prof@university.edu", "Professor123!")
+
+    response = client.post(
+        f"/api/v1/sessions/{session.id}/start",
+        headers=professor_headers,
+        json={"latitude": 37.775, "longitude": -122.42, "accuracy": 5},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["session"]["require_location"] is True
+    assert response.json()["session"]["location_radius_meters"] == 55
+    db_session.refresh(session)
+    assert session.start_latitude == pytest.approx(37.775)
+    assert session.start_longitude == pytest.approx(-122.42)
 
 
 def test_manual_correction_requires_reason_and_writes_audit(client: TestClient, db_session: Session) -> None:

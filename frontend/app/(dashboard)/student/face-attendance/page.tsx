@@ -153,26 +153,21 @@ export default function FaceAttendancePage() {
     setFormError(null);
     setResult(null);
     try {
-      let reading = location;
-      if (selected.require_location) {
-        reading = location ?? (await requestLocation());
-        if (reading.latitude === undefined || reading.longitude === undefined) {
-          throw new Error(
-            reading.message ?? "Location is required for this session. Allow location access and try again.",
-          );
-        }
+      const reading = await requestLocation();
+      if (reading.latitude === undefined || reading.longitude === undefined) {
+        throw new Error(
+          reading.message ?? "Location is required for this session. Allow location access and try again.",
+        );
       }
       const body: Record<string, unknown> = {
         session_id: selectedId,
         descriptors: frames.map((frame) => frame.descriptor),
         centers: frames.map((frame) => frame.center),
         challenge: selected.challenge,
+        latitude: reading.latitude,
+        longitude: reading.longitude,
+        accuracy: reading.accuracy ?? 0,
       };
-      if (selected.require_location && reading) {
-        body.latitude = reading.latitude;
-        body.longitude = reading.longitude;
-        body.accuracy = reading.accuracy ?? 0;
-      }
       const response = await api.post<unknown>("/attendance/face", body);
       const envelope = isRecord(response) ? response : {};
       const rawStatus = pick(envelope, ["status"], "present").toLowerCase();
@@ -291,7 +286,7 @@ export default function FaceAttendancePage() {
               </div>
             ) : null}
 
-            {selected?.require_location ? (
+            {selected ? (
               <div
                 className={`flex items-start gap-2 rounded-md border p-3 text-xs ${
                   location?.status === "denied"
@@ -301,7 +296,7 @@ export default function FaceAttendancePage() {
               >
                 <MapPin className="mt-0.5 size-4 shrink-0" />
                 <div>
-                  <p className="font-semibold">Location required for this session</p>
+                  <p className="font-semibold">GPS required within 55m of session start</p>
                   <p className="mt-0.5">
                     {location?.message ??
                       (location?.latitude !== undefined
@@ -397,7 +392,7 @@ export default function FaceAttendancePage() {
                       </p>
                       <p className="flex justify-between">
                         <span>Location</span>
-                        <span>{selected.require_location ? "Required" : "Not required"}</span>
+                        <span>Required · 55m radius</span>
                       </p>
                       <p className="flex justify-between">
                         <span>Started</span>

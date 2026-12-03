@@ -125,7 +125,14 @@ def test_face_check_in_with_liveness_challenge(client: TestClient, db_session: S
     checked_in = client.post(
         "/api/v1/attendance/face",
         headers=student_headers,
-        json={"session_id": session.id, **face_payload("a"), "challenge": "turn_left"},
+        json={
+            "session_id": session.id,
+            **face_payload("a"),
+            "challenge": "turn_left",
+            "latitude": 37.7749,
+            "longitude": -122.4194,
+            "accuracy": 5,
+        },
     )
     assert checked_in.status_code == 201, checked_in.text
     assert checked_in.json()["method"] == "face"
@@ -163,7 +170,7 @@ def test_face_check_in_requires_active_current_consent(client: TestClient, db_se
 
 def test_face_check_in_enforces_location_when_required(client: TestClient, db_session: Session) -> None:
     data = create_academic_data(db_session)
-    session = create_session_record(db_session, data, require_face=True, require_location=True, challenge="turn_left")
+    session = create_session_record(db_session, data, require_face=True, require_location=False, challenge="turn_left")
     professor_headers = login_headers(client, "prof@university.edu", "Professor123!")
     student_headers = login_headers(client, "enrolled@university.edu", "Student123!")
     registered = client.post(
@@ -173,6 +180,8 @@ def test_face_check_in_enforces_location_when_required(client: TestClient, db_se
     )
     assert registered.status_code == 201
     start_session_via_api(client, session.id, professor_headers)
+    db_session.refresh(session)
+    assert session.require_location is True
 
     missing_location = client.post(
         "/api/v1/attendance/face",

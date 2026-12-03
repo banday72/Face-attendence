@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -27,6 +27,9 @@ class AttendanceSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20), default="scheduled", index=True, nullable=False)
     require_face: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     require_location: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    location_radius_meters: Mapped[float | None] = mapped_column(Float, nullable=True)
+    start_latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    start_longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     late_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     qr_validity_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
     qr_refresh_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
