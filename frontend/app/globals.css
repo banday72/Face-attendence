@@ -124,56 +124,70 @@
   }
 }
 
-.scroll-water {
-  position: fixed;
-  z-index: 45;
-  inset: 0;
-  overflow: hidden;
+.scroll-glass {
   pointer-events: none;
 }
 
-.scroll-water__fill {
+.scroll-glass__vessel {
+  position: relative;
+  width: 34px;
+  height: 106px;
+  overflow: hidden;
+  border: 1px solid hsl(var(--foreground) / 0.2);
+  border-top-width: 2px;
+  border-radius: 5px 5px 12px 12px;
+  background: hsl(var(--card) / 0.52);
+  box-shadow:
+    inset 3px 0 5px hsl(var(--foreground) / 0.04),
+    0 3px 12px hsl(var(--foreground) / 0.08);
+  backdrop-filter: blur(8px);
+}
+
+.scroll-glass__water {
   position: absolute;
   right: 0;
   bottom: 0;
   left: 0;
-  background: linear-gradient(180deg, hsl(190 82% 66% / 0.13), hsl(198 82% 53% / 0.2));
+  background: linear-gradient(180deg, hsl(190 78% 58% / 0.88), hsl(205 76% 43% / 0.94));
   transition: height 180ms ease-out;
 }
 
-.scroll-water__waves {
+.scroll-glass__wave {
   position: absolute;
-  top: -38px;
-  left: -50%;
-  width: 200%;
-  height: 76px;
-  animation: scroll-water-wave 12s linear infinite;
+  top: -7px;
+  left: -55%;
+  width: 210%;
+  height: 14px;
+  border-radius: 43%;
+  background: hsl(187 90% 78% / 0.82);
+  animation: scroll-glass-wave 4s linear infinite;
 }
 
-.scroll-water__waves path {
-  fill: hsl(190 84% 66% / 0.19);
-}
-
-.scroll-water__waves--back {
-  top: -30px;
-  opacity: 0.62;
-  animation-duration: 18s;
+.scroll-glass__wave--back {
+  top: -5px;
+  left: -45%;
+  opacity: 0.5;
+  animation-duration: 6s;
   animation-direction: reverse;
 }
 
-.scroll-water__waves--back path {
-  fill: hsl(198 84% 60% / 0.16);
+.scroll-glass__shine {
+  position: absolute;
+  inset: 7px auto 8px 5px;
+  width: 2px;
+  border-radius: 999px;
+  background: hsl(var(--foreground) / 0.12);
 }
 
-@keyframes scroll-water-wave {
+@keyframes scroll-glass-wave {
   to {
-    transform: translateX(25%);
+    transform: translateX(45%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scroll-water__fill,
-  .scroll-water__waves {
+  .scroll-glass__water,
+  .scroll-glass__wave {
     transition: none;
     animation: none;
   }
