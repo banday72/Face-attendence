@@ -82,7 +82,7 @@ export function Topbar({
   }, [alertsOpen, reloadAlerts]);
 
   return (
-    <header className="liquid-glass-header sticky top-0 z-30 flex h-[72px] items-center gap-3 border-b border-border px-4 sm:px-6">
+    <header className="sticky top-0 z-30 flex h-[72px] items-center gap-3 border-b border-border bg-card px-4 sm:px-6">
       <Button
         variant="ghost"
         size="icon"

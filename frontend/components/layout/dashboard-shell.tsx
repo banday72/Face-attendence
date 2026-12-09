@@ -26,8 +26,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="relative isolate min-h-screen bg-background">
-      <ScrollGlass />
+    <div className="min-h-screen bg-background">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] border-r border-sidebar-border lg:block">
         <Sidebar role={user.role} pathname={pathname} />
       </aside>
@@ -59,7 +58,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
 
-      <div className="relative z-10 lg:pl-[264px]">
+      <div className="lg:pl-[264px]">
         <Topbar
           user={user}
           pathname={pathname}
@@ -71,6 +70,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      <ScrollGlass />
     </div>
   );
 }

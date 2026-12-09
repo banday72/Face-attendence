@@ -37,7 +37,7 @@ export function Sidebar({ role, pathname, onNavigate }: SidebarProps) {
   const RoleIcon = roleIcons[role];
 
   return (
-    <div className="liquid-glass-sidebar flex h-full flex-col text-sidebar-foreground">
+    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-[72px] shrink-0 items-center gap-3 border-b border-sidebar-border px-5">
         <div className="flex size-10 items-center justify-center rounded-md bg-sidebar-accent text-navy">
           <GraduationCap className="size-5" />
