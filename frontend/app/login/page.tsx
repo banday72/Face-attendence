@@ -9,6 +9,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 import { LoginForm } from "@/components/auth/login-form";
+import { LoginCharacter } from "@/components/auth/login-character";
 
 export const metadata: Metadata = {
   title: "Sign in",
@@ -91,6 +92,7 @@ export default function LoginPage() {
 
       <section className="flex items-center justify-center bg-background px-5 py-10 sm:px-10">
         <div className="w-full max-w-[420px]">
+          <LoginCharacter />
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <div className="flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground">
               <GraduationCap className="size-5" />

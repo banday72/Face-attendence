@@ -12,6 +12,7 @@ import { ApiError, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { homeForRole } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
+import { announceLoginCharacterFeedback } from "./login-character.types";
 
 const demoHints = [
   { role: "Admin", email: "admin@university.edu", password: "Admin123!" },
@@ -36,16 +37,19 @@ export function LoginForm() {
 
     if (!/^\S+@\S+\.\S+$/.test(email)) {
       setFieldErrors({ email: "Enter a valid email address." });
+      announceLoginCharacterFeedback("invalid");
       return;
     }
     if (!password) {
       setFieldErrors({ password: "Password is required." });
+      announceLoginCharacterFeedback("invalid");
       return;
     }
 
     setSubmitting(true);
     try {
       const user = await login(email.trim(), password);
+      announceLoginCharacterFeedback("success");
       toast.success(`Welcome back, ${user.full_name.split(" ")[0] || "there"}`);
       if (user.must_change_password) {
         toast.info("Change your temporary password first.");
@@ -55,6 +59,7 @@ export function LoginForm() {
       }
     } catch (caught) {
       const message = errorMessage(caught);
+      announceLoginCharacterFeedback("failure");
       setError(message);
       if (caught instanceof ApiError) setFieldErrors(caught.fields);
       toast.error(message);
