@@ -124,71 +124,243 @@
   }
 }
 
-.scroll-glass {
+.scroll-water {
+  --water-depth: 0%;
+  --water-shift: 0px;
+  --water-tilt: 0deg;
+  --water-amplitude: 1;
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 
-.scroll-glass__vessel {
-  position: relative;
-  width: 34px;
-  height: 106px;
+.scroll-water__fill {
+  position: absolute;
+  inset: 0;
   overflow: hidden;
-  border: 1px solid hsl(var(--foreground) / 0.2);
-  border-top-width: 2px;
-  border-radius: 5px 5px 12px 12px;
-  background: hsl(var(--card) / 0.52);
-  box-shadow:
-    inset 3px 0 5px hsl(var(--foreground) / 0.04),
-    0 3px 12px hsl(var(--foreground) / 0.08);
-  backdrop-filter: blur(8px);
+  transform: translate3d(0, calc(100% - var(--water-depth)), 0);
+  background: linear-gradient(
+    180deg,
+    hsl(188 88% 72% / 0.19),
+    hsl(197 84% 58% / 0.3) 56%,
+    hsl(207 82% 48% / 0.34)
+  );
 }
 
-.scroll-glass__water {
+.scroll-water__surface {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  background: linear-gradient(180deg, hsl(190 78% 58% / 0.88), hsl(205 76% 43% / 0.94));
-  transition: height 180ms ease-out;
+  top: 0;
+  left: -5%;
+  width: 110%;
+  height: 92px;
+  transform: translate3d(var(--water-shift), 0, 0) rotate(var(--water-tilt))
+    scaleY(var(--water-amplitude));
+  transform-origin: center bottom;
 }
 
-.scroll-glass__wave {
+.scroll-water__wave {
   position: absolute;
-  top: -7px;
-  left: -55%;
-  width: 210%;
-  height: 14px;
-  border-radius: 43%;
-  background: hsl(187 90% 78% / 0.82);
-  animation: scroll-glass-wave 4s linear infinite;
-}
-
-.scroll-glass__wave--back {
-  top: -5px;
+  top: -48px;
   left: -45%;
-  opacity: 0.5;
-  animation-duration: 6s;
+  width: 190%;
+  height: 96px;
+  animation: scroll-water-drift 13s linear infinite;
+}
+
+.scroll-water__wave path {
+  fill: hsl(187 94% 84% / 0.32);
+}
+
+.scroll-water__wave--back {
+  top: -38px;
+  opacity: 0.72;
+  animation-duration: 19s;
   animation-direction: reverse;
 }
 
-.scroll-glass__shine {
-  position: absolute;
-  inset: 7px auto 8px 5px;
-  width: 2px;
-  border-radius: 999px;
-  background: hsl(var(--foreground) / 0.12);
+.scroll-water__wave--back path {
+  fill: hsl(199 90% 76% / 0.22);
 }
 
-@keyframes scroll-glass-wave {
+.scroll-water__specular {
+  position: absolute;
+  top: 24px;
+  left: 25%;
+  width: 48%;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    hsl(0 0% 100% / 0.84) 48%,
+    hsl(187 100% 92% / 0.56) 58%,
+    transparent
+  );
+  filter: blur(0.5px);
+  opacity: 0.72;
+  transform: translateX(var(--water-shift));
+  animation: scroll-water-shine 4s ease-in-out infinite alternate;
+}
+
+.scroll-water__caustics {
+  position: absolute;
+  inset: 15% 0 0;
+  background-image:
+    radial-gradient(ellipse at 18% 72%, hsl(0 0% 100% / 0.16), transparent 28%),
+    radial-gradient(ellipse at 74% 44%, hsl(187 100% 88% / 0.13), transparent 32%),
+    radial-gradient(ellipse at 48% 88%, hsl(0 0% 100% / 0.12), transparent 34%);
+  background-size: 130% 130%;
+  mix-blend-mode: screen;
+  opacity: 0.48;
+  animation: scroll-water-caustics 18s ease-in-out infinite alternate;
+}
+
+.scroll-glass__hud {
+  position: fixed;
+  z-index: 60;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: min(224px, calc(100vw - 24px));
+  padding: 12px 14px 10px;
+  border: 1px solid hsl(var(--foreground) / 0.12);
+  border-radius: 14px;
+  background:
+    linear-gradient(145deg, hsl(0 0% 100% / 0.44), transparent 54%),
+    hsl(var(--card) / 0.76);
+  box-shadow:
+    0 12px 32px hsl(var(--foreground) / 0.13),
+    inset 0 1px 0 hsl(0 0% 100% / 0.5);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+
+.scroll-glass__heading,
+.scroll-glass__section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.scroll-glass__heading {
+  color: hsl(var(--muted-foreground));
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.scroll-glass__heading strong {
+  color: hsl(var(--foreground));
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+
+.scroll-glass__track {
+  position: relative;
+  height: 15px;
+  margin: 7px 3px 5px;
+  border-radius: 999px;
+  background: hsl(var(--foreground) / 0.09);
+}
+
+.scroll-glass__track-fill {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  height: 5px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, hsl(190 78% 54%), hsl(205 82% 46%));
+  box-shadow: 0 0 12px hsl(190 90% 62% / 0.42);
+}
+
+.scroll-glass__marker {
+  position: absolute;
+  top: 2px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid hsl(var(--card));
+  border-radius: 50%;
+  background: hsl(199 72% 45%);
+  box-shadow: 0 0 0 1px hsl(var(--foreground) / 0.22);
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+.scroll-glass__section {
+  min-width: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.scroll-glass__section span:last-child {
+  overflow: hidden;
+  color: hsl(var(--foreground));
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.liquid-glass-panel {
+  border-color: hsl(var(--foreground) / 0.1);
+  background:
+    linear-gradient(145deg, hsl(0 0% 100% / 0.28), transparent 48%),
+    hsl(var(--card) / 0.78);
+  box-shadow:
+    0 10px 30px hsl(var(--foreground) / 0.06),
+    inset 0 1px 0 hsl(0 0% 100% / 0.46);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+.liquid-glass-header {
+  background: hsl(var(--card) / 0.8);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+}
+
+.liquid-glass-sidebar {
+  background: hsl(var(--sidebar) / 0.88);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+}
+
+@keyframes scroll-water-drift {
   to {
-    transform: translateX(45%);
+    transform: translateX(13%);
+  }
+}
+
+@keyframes scroll-water-caustics {
+  from {
+    background-position: 0% 0%;
+  }
+  to {
+    background-position: 100% 35%;
+  }
+}
+
+@keyframes scroll-water-shine {
+  from {
+    filter: blur(0.5px);
+    opacity: 0.42;
+  }
+  to {
+    filter: blur(1px);
+    opacity: 0.9;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scroll-glass__water,
-  .scroll-glass__wave {
-    transition: none;
+  .scroll-water__wave,
+  .scroll-water__caustics,
+  .scroll-water__specular {
     animation: none;
   }
 }
