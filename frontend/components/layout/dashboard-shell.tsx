@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Sidebar } from "@/components/layout/sidebar";
-import { ScrollGlass } from "@/components/layout/scroll-glass";
+import { ScrollWater } from "@/components/layout/scroll-water";
 import { Topbar } from "@/components/layout/topbar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth-context";
@@ -70,7 +70,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
-      <ScrollGlass />
+      <ScrollWater />
     </div>
   );
 }

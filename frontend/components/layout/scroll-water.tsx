@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-export function ScrollGlass() {
+export function ScrollWater() {
   const [progress, setProgress] = useState(0);
   const [visible, setVisible] = useState(false);
 
@@ -41,18 +41,24 @@ export function ScrollGlass() {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={progress}
-      className="scroll-glass fixed bottom-5 right-4 z-30 flex flex-col items-center gap-1.5 sm:bottom-7 sm:right-6"
+      className="scroll-water"
     >
-      <div className="scroll-glass__vessel" aria-hidden="true">
-        <div className="scroll-glass__water" style={{ height: `${progress}%` }}>
-          <span className="scroll-glass__wave scroll-glass__wave--front" />
-          <span className="scroll-glass__wave scroll-glass__wave--back" />
-        </div>
-        <span className="scroll-glass__shine" />
+      <div className="scroll-water__fill" style={{ height: `${progress}%` }} aria-hidden="true">
+        <svg
+          className="scroll-water__waves scroll-water__waves--back"
+          viewBox="0 0 1440 120"
+          preserveAspectRatio="none"
+        >
+          <path d="M0 62 C180 10 360 112 540 62 S900 112 1080 62 S1260 10 1440 62 V120 H0Z" />
+        </svg>
+        <svg
+          className="scroll-water__waves scroll-water__waves--front"
+          viewBox="0 0 1440 120"
+          preserveAspectRatio="none"
+        >
+          <path d="M0 54 C180 108 360 4 540 54 S900 4 1080 54 S1260 108 1440 54 V120 H0Z" />
+        </svg>
       </div>
-      <span className="text-[10px] font-semibold tabular-nums text-muted-foreground">
-        {progress}%
-      </span>
     </div>
   );
 }
