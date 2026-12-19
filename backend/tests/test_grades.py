@@ -70,3 +70,35 @@ def test_professor_gradebook_has_four_assignments_and_saves_them(
     assert row["assignment_4"] == 3
     assert row["total_obtained"] == 3
     assert row["total_max"] == 100
+
+
+def test_student_can_read_own_grades(client: TestClient, db_session: Session) -> None:
+    data = create_academic_data(db_session)
+    class_id = cast(Class_, data["class"]).id
+    student_id = cast(Student, data["enrolled"]).id
+
+    professor_headers = login_headers(client, "prof@university.edu", "Professor123!")
+    response = client.put(
+        f"/api/v1/professor/classes/{class_id}/grades",
+        headers=professor_headers,
+        json={"rows": [{"student_id": student_id, "midterm": 25, "final_term": 35}]},
+    )
+    assert response.status_code == 200, response.text
+
+    student_headers = login_headers(client, "enrolled@university.edu", "Student123!")
+    response = client.get("/api/v1/student/grades/me", headers=student_headers)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total"] == 1
+    item = body["items"][0]
+    assert item["class_id"] == class_id
+    assert item["course_code"] == "CS101"
+    assert item["row"] is not None
+    assert item["row"]["midterm"] == 25
+    assert item["row"]["final_term"] == 35
+    assert item["row"]["total_obtained"] == 60
+
+    other_headers = login_headers(client, "other@university.edu", "Student123!")
+    response = client.get("/api/v1/student/grades/me", headers=other_headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["items"] == []

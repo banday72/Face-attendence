@@ -279,14 +279,15 @@ def list_student_grades(
     params: PaginationParams,
 ) -> Page[StudentGradeClassOut]:
     query = (
-        select(Class_, Course)
+        select(Class_)
         .join(Enrollment, Enrollment.class_id == Class_.id)
         .join(Course, Course.id == Class_.course_id)
         .where(Enrollment.student_id == student.id, Enrollment.status == "enrolled")
         .order_by(Course.code.asc(), Class_.section.asc())
     )
     result = paginate(db, query, params)
-    class_ids = [class_.id for class_, _ in result.items]
+    classes = [cast(Class_, item) for item in result.items]
+    class_ids = [class_.id for class_ in classes]
     entries = {
         entry.class_id: entry
         for entry in db.scalars(
@@ -294,7 +295,8 @@ def list_student_grades(
         ).all()
     } if class_ids else {}
     items: list[StudentGradeClassOut] = []
-    for class_, course in result.items:
+    for class_ in classes:
+        course = class_.course
         entry = entries.get(class_.id)
         row = None
         if entry is not None:
