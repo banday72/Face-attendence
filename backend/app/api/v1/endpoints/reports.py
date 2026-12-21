@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Literal, cast
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import select
@@ -415,10 +415,11 @@ def run_scheduled_export(
     now = utcnow()
     error: str | None = None
     try:
+        fmt = cast(Literal["xlsx", "pdf"], schedule.format)
         content, content_type, filename = report_feature_service.generate_export(
             db,
             schedule.filters,
-            schedule.format,
+            fmt,
             _scope_professor_id(db, user),
         )
         run_status = "ready"

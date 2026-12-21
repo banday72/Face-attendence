@@ -461,6 +461,7 @@ export function normalizeCourse(value: unknown): Course {
     course_type: pick(raw, ["course_type", "type"]) || undefined,
     description: pick(raw, ["description"]),
     syllabus: pick(raw, ["syllabus"]) || undefined,
+    semester_ids: stringList(raw.semester_ids),
   };
 }
 

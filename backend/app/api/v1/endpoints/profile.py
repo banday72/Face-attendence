@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal, cast
 
 from fastapi import APIRouter, Body, Depends, Request
 from sqlalchemy import case, func, or_, select
@@ -43,6 +43,8 @@ from app.services import face_service
 from app.services.class_service import professor_class_filter
 from app.utils.uuid import new_uuid, utcnow
 
+RoleLiteral = Literal["admin", "professor", "student"]
+
 router = APIRouter(tags=["profile"])
 
 
@@ -61,7 +63,7 @@ def _profile_out(db: Session, user: User) -> ProfileOut:
         id=user.id,
         email=user.email,
         full_name=user.full_name,
-        role=user.role,
+        role=cast(RoleLiteral, user.role) if user.role in {"admin", "professor", "student"} else "student",
         is_active=user.is_active,
         phone=user.phone,
         created_at=user.created_at,

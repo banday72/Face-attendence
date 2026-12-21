@@ -11,6 +11,7 @@ from app.models import (
     Course,
     Department,
     RefreshToken,
+    Semester,
     Student,
     User,
 )
@@ -83,6 +84,51 @@ def test_admin_creates_role_specific_accounts_and_options(client: TestClient, db
         item for item in student_options.json()["items"] if item["university_id"] == "STU-100"
     )
     assert student_option["id"] != student_option["user_id"]
+
+
+def test_admin_assigns_course_to_department_semesters(
+    client: TestClient, db_session: Session
+) -> None:
+    create_user(db_session, email="admin@university.edu", password="Admin123!", role="admin", full_name="Admin")
+    department = Department(
+        id=new_uuid(), name="Engineering", code="ENG", created_at=utcnow(), updated_at=utcnow()
+    )
+    semester = Semester(
+        id=new_uuid(),
+        name="Engineering Semester 1",
+        code="ENG-S1",
+        number=1,
+        academic_year="2026",
+        department_id=department.id,
+        is_active=True,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    db_session.add_all([department, semester])
+    db_session.flush()
+    headers = login_headers(client, "admin@university.edu", "Admin123!")
+
+    created = client.post(
+        "/api/v1/admin/courses",
+        headers=headers,
+        json={
+            "code": "ENG101",
+            "name": "Engineering Fundamentals",
+            "department_id": department.id,
+            "semester_ids": [semester.id],
+        },
+    )
+    assert created.status_code == 201, created.text
+    course_id = created.json()["id"]
+    assert created.json()["semester_ids"] == [semester.id]
+
+    updated = client.patch(
+        f"/api/v1/admin/courses/{course_id}",
+        headers=headers,
+        json={"semester_ids": []},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["semester_ids"] == []
 
 
 def test_admin_assigns_professor_to_course_and_creates_section_enrollment(

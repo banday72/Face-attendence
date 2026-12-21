@@ -31,6 +31,7 @@ from app.schemas.academic import (
     DepartmentOption,
     SemesterOption,
     StudentProgramOut,
+    StudentProgramSemester,
     StudentProgramSubject,
     StudentProgramTeacher,
     StudentScheduleItem,
@@ -252,14 +253,14 @@ def student_program(
         department_code=department.code if department else None,
         program=student.program,
         current_semester=current_semester,
-        semester={
-            "id": semester.id,
-            "number": semester.number,
-            "name": semester.name,
-            "code": semester.code,
-            "academic_year": semester.academic_year,
-            "is_active": semester.is_active,
-        },
+        semester=StudentProgramSemester(
+            id=semester.id,
+            number=semester.number or 0,
+            name=semester.name,
+            code=semester.code,
+            academic_year=semester.academic_year,
+            is_active=semester.is_active,
+        ),
         subjects=[
             StudentProgramSubject(
                 id=course.id,

@@ -3,7 +3,7 @@ from __future__ import annotations
 import calendar
 import logging
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -13,6 +13,8 @@ from app.core.audit import write_audit_log
 from app.core.errors import AppError
 from app.models import Professor, ScheduledExportRun, ScheduledReportExport, User
 from app.schemas.reports import ReportFilterIn, ReportFormat
+
+ReportFormatLiteral = Literal["xlsx", "pdf"]
 from app.utils.uuid import new_uuid, utcnow
 
 logger = logging.getLogger("attendance")
@@ -106,8 +108,9 @@ def run_due_scheduled_exports(db: Session, now: datetime | None = None, limit: i
             scope_professor_id = None
             if owner.role == "professor":
                 scope_professor_id = db.scalar(select(Professor.id).where(Professor.user_id == owner.id))
+            fmt: ReportFormatLiteral = "pdf" if schedule.format == "pdf" else "xlsx"
             content, content_type, filename = generate_export(
-                db, schedule.filters, schedule.format, scope_professor_id
+                db, schedule.filters, fmt, scope_professor_id
             )
             run_status = "ready"
         except (

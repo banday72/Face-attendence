@@ -54,7 +54,6 @@ except Exception:
     _startup_error = traceback.format_exc()
     logging.basicConfig(level=logging.ERROR)
     logging.getLogger("attendance").exception("Application import/startup failed")
-    FastAPI = Any  # type: ignore[assignment]
     settings = None  # type: ignore[assignment]
 
 
@@ -130,7 +129,7 @@ logger = logging.getLogger("attendance")
 
 _vc_init = sys.modules.get("vercel_runtime.vc_init")
 if _vc_init is not None and not hasattr(_vc_init, "vc_handler"):
-    _vc_init.vc_handler = _vercel_proxy_handler
+    setattr(_vc_init, "vc_handler", _vercel_proxy_handler)
 
 if _startup_error is None:
 

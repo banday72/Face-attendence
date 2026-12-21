@@ -274,6 +274,7 @@ class CourseCreate(StrictModel):
     course_type: Literal["theoretical", "practical", "laboratory"] = "theoretical"
     description: str | None = Field(default=None, max_length=500)
     syllabus: str | None = Field(default=None, max_length=20000)
+    semester_ids: list[str] = Field(default_factory=list)
 
 
 class CourseUpdate(StrictModel):
@@ -284,6 +285,7 @@ class CourseUpdate(StrictModel):
     course_type: Literal["theoretical", "practical", "laboratory"] | None = None
     description: str | None = Field(default=None, max_length=500)
     syllabus: str | None = Field(default=None, max_length=20000)
+    semester_ids: list[str] | None = None
 
 
 class CourseOut(ORMModel):
@@ -296,6 +298,7 @@ class CourseOut(ORMModel):
     department_name: str | None = None
     description: str | None
     syllabus: str | None = None
+    semester_ids: list[str] = Field(default_factory=list)
     created_at: datetime
 
 

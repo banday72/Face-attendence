@@ -16,7 +16,7 @@ from fastapi import (
     status,
 )
 from pydantic import ValidationError
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -46,6 +46,7 @@ from app.models import (
     User,
     class_professors,
     course_professors,
+    course_semesters,
 )
 from app.schemas.admin import (
     AlertOut,
@@ -213,8 +214,36 @@ def _course_out(db: Session, course: Course) -> CourseOut:
         department_name=_department_name(db, course.department_id),
         description=course.description,
         syllabus=course.syllabus,
+        semester_ids=list(
+            db.scalars(
+                select(course_semesters.c.semester_id).where(
+                    course_semesters.c.course_id == course.id
+                )
+            ).all()
+        ),
         created_at=course.created_at,
     )
+
+
+def _set_course_semesters(
+    db: Session, course: Course, semester_ids: list[str], actor: User
+) -> None:
+    unique_ids = set(semester_ids)
+    for semester_id in unique_ids:
+        semester = _get_or_404(db, Semester, semester_id, "Semester")
+        if semester.department_id:
+            _assert_department_access(actor, semester.department_id)
+        if semester.department_id and semester.department_id != course.department_id:
+            raise AppError(400, "bad_request", "Semester belongs to a different department")
+    db.execute(delete(course_semesters).where(course_semesters.c.course_id == course.id))
+    for semester_id in unique_ids:
+        db.execute(
+            course_semesters.insert().values(
+                course_id=course.id,
+                semester_id=semester_id,
+                created_at=utcnow(),
+            )
+        )
 
 
 def _professor_option_out(db: Session, professor: Professor) -> ProfessorOptionOut:
@@ -1695,13 +1724,17 @@ def create_course(
     )
     db.add(course)
     db.flush()
+    _set_course_semesters(db, course, payload.semester_ids, actor)
     write_audit_log(
         db,
         action="course.create",
         entity_type="course",
         entity_id=course.id,
         actor=actor,
-        after=_snapshot(course, ["id", "code", "name", "credits", "department_id"]),
+        after={
+            **_snapshot(course, ["id", "code", "name", "credits", "department_id"]),
+            "semester_ids": payload.semester_ids,
+        },
         request=request,
     )
     db.commit()
@@ -1728,14 +1761,35 @@ def update_course(
 ) -> CourseOut:
     course = _get_or_404(db, Course, course_id, "Course")
     _assert_department_access(actor, course.department_id)
-    if payload.code:
-        _check_unique(db, Course, Course.code, payload.code, "Course code", course_id)
-    if payload.department_id:
-        department_id = _effective_department(actor, payload.department_id)
+    updates = payload.model_dump(exclude_unset=True)
+    semester_ids = updates.pop("semester_ids", None)
+    if updates.get("code"):
+        _check_unique(db, Course, Course.code, updates["code"], "Course code", course_id)
+    if "department_id" in updates:
+        department_id = _effective_department(actor, updates["department_id"])
         if not department_id:
             raise AppError(400, "bad_request", "Course department is required")
         _get_or_404(db, Department, department_id, "Department")
-    before = _apply(course, payload)
+        updates["department_id"] = department_id
+    before: dict[str, Any] = {}
+    for key, value in updates.items():
+        before[key] = getattr(course, key, None)
+        setattr(course, key, value)
+    if semester_ids is not None or "department_id" in updates:
+        existing_semester_ids = list(
+            db.scalars(
+                select(course_semesters.c.semester_id).where(
+                    course_semesters.c.course_id == course.id
+                )
+            ).all()
+        )
+        before["semester_ids"] = existing_semester_ids
+        _set_course_semesters(
+            db,
+            course,
+            semester_ids if semester_ids is not None else existing_semester_ids,
+            actor,
+        )
     course.updated_at = utcnow()
     write_audit_log(
         db,
@@ -1744,7 +1798,16 @@ def update_course(
         entity_id=course.id,
         actor=actor,
         before=before,
-        after=_snapshot(course, ["id", "code", "name", "credits", "department_id"]),
+        after={
+            **_snapshot(course, ["id", "code", "name", "credits", "department_id"]),
+            "semester_ids": list(
+                db.scalars(
+                    select(course_semesters.c.semester_id).where(
+                        course_semesters.c.course_id == course.id
+                    )
+                ).all()
+            ),
+        },
         request=request,
     )
     db.commit()

@@ -234,6 +234,7 @@ export interface Course {
   course_type?: CourseType | string;
   description?: string;
   syllabus?: string;
+  semester_ids?: string[];
 }
 
 export interface Subject {

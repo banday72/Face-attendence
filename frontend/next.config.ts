@@ -2,7 +2,6 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  outputFileTracingRoot: process.cwd(),
   reactStrictMode: true,
   poweredByHeader: false,
   images: {
@@ -11,3 +10,4 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+
