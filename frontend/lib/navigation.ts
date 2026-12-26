@@ -10,6 +10,7 @@ import {
   History,
   KeyRound,
   LayoutDashboard,
+  Megaphone,
   QrCode,
   ScanFace,
   ScrollText,
@@ -83,6 +84,7 @@ export const navigation: Record<Role, NavGroup[]> = {
     {
       label: "Governance",
       items: [
+        { label: "Announcements", href: "/admin/announcements", icon: Megaphone },
         { label: "Audit logs", href: "/admin/audit-logs", icon: ScrollText },
         { label: "Change password", href: "/admin/change-password", icon: KeyRound },
       ],

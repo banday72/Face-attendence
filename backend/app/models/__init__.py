@@ -1,4 +1,5 @@
 from app.models.academic_holiday import AcademicHoliday
+from app.models.announcement import Announcement
 from app.models.attendance_correction_request import AttendanceCorrectionRequest
 from app.models.attendance_record import AttendanceRecord
 from app.models.attendance_session import AttendanceSession
@@ -30,6 +31,7 @@ from app.models.user import User
 
 __all__ = [
     "AcademicHoliday",
+    "Announcement",
     "AttendanceCorrectionRequest",
     "AttendanceRecord",
     "AttendanceSession",

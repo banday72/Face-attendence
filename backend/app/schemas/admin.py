@@ -539,3 +539,22 @@ class AlertOut(StrictModel):
 
 class AlertsOut(StrictModel):
     items: list[AlertOut]
+
+
+class AnnouncementCreate(StrictModel):
+    title: str = Field(min_length=1, max_length=200)
+    message: str = Field(min_length=1, max_length=4000)
+    severity: Literal["info", "warning", "danger"] = "info"
+
+
+class AnnouncementOut(ORMModel):
+    id: str
+    title: str
+    message: str
+    severity: str
+    created_by_user_id: str | None = None
+    created_at: datetime
+
+
+class AnnouncementsOut(StrictModel):
+    items: list[AnnouncementOut]

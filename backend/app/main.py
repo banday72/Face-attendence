@@ -127,10 +127,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("attendance")
 
-_vc_init = sys.modules.get("vercel_runtime.vc_init")
-if _vc_init is not None and not hasattr(_vc_init, "vc_handler"):
-    _vc_init = sys.modules.get("vercel_runtime.vc_init")
-
+_vc_init: Any = sys.modules.get("vercel_runtime.vc_init")
 if _vc_init is not None and not hasattr(_vc_init, "vc_handler"):
     _vc_init.vc_handler = _vercel_proxy_handler
 

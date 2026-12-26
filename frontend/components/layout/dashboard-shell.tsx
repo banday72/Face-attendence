@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { AnnouncementNotice } from "@/components/common/announcement-notice";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { Button } from "@/components/ui/button";
@@ -65,6 +66,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           onLogout={handleLogout}
           loggingOut={loggingOut}
         />
+        <AnnouncementNotice />
         <main className="mx-auto w-full max-w-[1500px] animate-fade-in px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
