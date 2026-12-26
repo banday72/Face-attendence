@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 import logging
+import re
 import sys
 import threading
 import time
@@ -29,7 +30,8 @@ try:
     from httpx import ASGITransport, AsyncClient
     from httpx import Response as HttpxResponse
     from slowapi.errors import RateLimitExceeded
-    from sqlalchemy import inspect, text
+    from sqlalchemy import text
+    from sqlalchemy.exc import SQLAlchemyError
     from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
     from starlette.responses import Response
     from starlette.types import ASGIApp
@@ -179,12 +181,41 @@ if _startup_error is None:
           alembic_command.upgrade(alembic_config, "head")
 
 
+  def expected_revision() -> str:
+      versions_dir = Path(__file__).resolve().parents[1] / "alembic" / "versions"
+      revisions: dict[str, str | None] = {}
+      for path in versions_dir.glob("*.py"):
+          source = path.read_text(encoding="utf-8")
+          revision = re.search(
+              r"^revision(?:\s*:[^=]+)?\s*=\s*['\"]([^'\"]+)['\"]", source, re.MULTILINE
+          )
+          if not revision:
+              continue
+          down = re.search(
+              r"^down_revision(?:\s*:[^=]+)?\s*=\s*(?:['\"]([^'\"]+)['\"]|None)",
+              source,
+              re.MULTILINE,
+          )
+          revisions[revision.group(1)] = down.group(1) if down else None
+      down_revisions = {value for value in revisions.values() if value}
+      heads = set(revisions) - down_revisions
+      if len(heads) != 1:
+          raise RuntimeError(f"Expected one Alembic head, found {len(heads)}")
+      return heads.pop()
+
+
+  def current_revision() -> str | None:
+      try:
+          with engine.connect() as connection:
+              value = connection.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar()
+              return str(value) if value else None
+      except SQLAlchemyError:
+          return None
+
+
   def verify_database_readiness() -> None:
-      with engine.connect() as connection:
-          connection.execute(text("SELECT 1"))
-          table_names = set(inspect(connection).get_table_names())
-          if "alembic_version" not in table_names:
-              raise RuntimeError("Database has not been migrated. Check DATABASE_URL and startup migration logs.")
+      if current_revision() is None:
+          raise RuntimeError("Database has not been migrated. Check DATABASE_URL and startup migration logs.")
 
 
   def ensure_database_ready() -> None:
@@ -194,7 +225,8 @@ if _startup_error is None:
       with _migration_lock:
           if _migrations_ready:
               return
-          run_database_migrations()
+          if current_revision() != expected_revision():
+              run_database_migrations()
           verify_database_readiness()
           _migrations_ready = True
 

@@ -67,10 +67,16 @@ export function AnnouncementNotice() {
     () => api.get<unknown>("/announcements").then(normalizeAnnouncements),
     [],
   );
-  const announcements = useResource(loader);
+  const [enabled, setEnabled] = useState(false);
+  const announcements = useResource(loader, enabled);
   const { reload: reloadAnnouncements } = announcements;
   const [popupItems, setPopupItems] = useState<AnnouncementItem[]>([]);
   const seenIds = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setEnabled(true), 750);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const checkForNew = useCallback((items: AnnouncementItem[]) => {
     if (seenIds.current === null) {
