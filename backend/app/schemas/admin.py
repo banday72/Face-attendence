@@ -545,6 +545,7 @@ class AnnouncementCreate(StrictModel):
     title: str = Field(min_length=1, max_length=200)
     message: str = Field(min_length=1, max_length=4000)
     severity: Literal["info", "warning", "danger"] = "info"
+    target_role: Literal["all", "student", "professor", "admin"] = "all"
 
 
 class AnnouncementOut(ORMModel):
@@ -552,6 +553,7 @@ class AnnouncementOut(ORMModel):
     title: str
     message: str
     severity: str
+    target_role: str = "all"
     created_by_user_id: str | None = None
     created_at: datetime
 

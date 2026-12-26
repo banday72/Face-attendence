@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy import or_
 
 from app.core.audit import write_audit_log
 from app.core.deps import CurrentUser, DB_Dependency, get_current_user, require_admin
@@ -25,15 +26,25 @@ admin_router = APIRouter(
 )
 
 
-@router.get("", response_model=AnnouncementsOut)
-def list_announcements(db: DB_Dependency) -> AnnouncementsOut:
-    items = db.query(Announcement).order_by(Announcement.created_at.desc()).all()
+def _announcements_out(items: list[Announcement]) -> AnnouncementsOut:
     return AnnouncementsOut(items=[AnnouncementOut.model_validate(item) for item in items])
+
+
+@router.get("", response_model=AnnouncementsOut)
+def list_announcements(db: DB_Dependency, user: CurrentUser) -> AnnouncementsOut:
+    items = (
+        db.query(Announcement)
+        .filter(or_(Announcement.target_role == "all", Announcement.target_role == user.role))
+        .order_by(Announcement.created_at.desc())
+        .all()
+    )
+    return _announcements_out(items)
 
 
 @admin_router.get("", response_model=AnnouncementsOut)
 def admin_list_announcements(db: DB_Dependency) -> AnnouncementsOut:
-    return list_announcements(db)
+    items = db.query(Announcement).order_by(Announcement.created_at.desc()).all()
+    return _announcements_out(items)
 
 
 @admin_router.post("", response_model=AnnouncementOut, status_code=201)
@@ -48,6 +59,7 @@ def create_announcement(
         title=payload.title,
         message=payload.message,
         severity=payload.severity,
+        target_role=payload.target_role,
         created_by_user_id=actor.id,
         created_at=utcnow(),
     )
@@ -62,6 +74,7 @@ def create_announcement(
             "title": announcement.title,
             "message": announcement.message,
             "severity": announcement.severity,
+            "target_role": announcement.target_role,
         },
         request=request,
     )
@@ -84,6 +97,7 @@ def delete_announcement(
         "title": announcement.title,
         "message": announcement.message,
         "severity": announcement.severity,
+        "target_role": announcement.target_role,
     }
     db.delete(announcement)
     write_audit_log(

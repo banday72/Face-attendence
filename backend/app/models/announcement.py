@@ -15,6 +15,7 @@ class Announcement(UUIDPrimaryKeyMixin, Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
     severity: Mapped[str] = mapped_column(String(20), default="info", server_default="info", nullable=False)
+    target_role: Mapped[str] = mapped_column(String(20), default="all", server_default="all", nullable=False)
     created_by_user_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )

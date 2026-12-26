@@ -1,7 +1,7 @@
 "use client";
 
 import { Megaphone, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { FormField } from "@/components/common/form-field";
@@ -25,13 +25,22 @@ import { useResource } from "@/lib/hooks";
 import {
   normalizeAnnouncements,
   type AnnouncementItem,
+  type AnnouncementTarget,
 } from "@/components/common/announcement-notice";
 import { formatDateTime } from "@/lib/utils";
+
+const targetLabels: Record<AnnouncementTarget, string> = {
+  all: "All roles",
+  student: "Students",
+  professor: "Professors",
+  admin: "Admins",
+};
 
 const emptyForm = {
   title: "",
   message: "",
   severity: "info" as AnnouncementItem["severity"],
+  target_role: "all" as AnnouncementTarget,
 };
 
 export default function AdminAnnouncementsPage() {
@@ -46,6 +55,15 @@ export default function AdminAnnouncementsPage() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<AnnouncementItem | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [audienceFilter, setAudienceFilter] = useState<"all" | AnnouncementTarget>("all");
+
+  const visibleItems = useMemo(() => {
+    const items = announcements.data ?? [];
+    if (audienceFilter === "all") return items;
+    return items.filter(
+      (item) => item.target_role === "all" || item.target_role === audienceFilter,
+    );
+  }, [announcements.data, audienceFilter]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -62,9 +80,10 @@ export default function AdminAnnouncementsPage() {
         title: form.title.trim(),
         message: form.message.trim(),
         severity: form.severity,
+        target_role: form.target_role,
       });
       setForm(emptyForm);
-      toast.success("Announcement published to all dashboards");
+      toast.success("Announcement published");
       announcements.reload();
     } catch (error) {
       setFormError(errorMessage(error));
@@ -93,7 +112,7 @@ export default function AdminAnnouncementsPage() {
       <PageHeader
         eyebrow="Administration"
         title="Announcements"
-        description="Publish a notice that pops up and stays visible on every dashboard until you remove it."
+        description="Publish a notice for all roles or a specific role. It pops up and stays visible until you remove it."
         actions={
           <Button variant="outline" onClick={announcements.reload}>
             <RefreshCw /> Refresh
@@ -111,7 +130,7 @@ export default function AdminAnnouncementsPage() {
               {formError}
             </p>
           ) : null}
-          <div className="grid gap-4 sm:grid-cols-[1fr_180px]">
+          <div className="grid gap-4 sm:grid-cols-[1fr_180px_180px]">
             <FormField label="Title" htmlFor="announcement-title" required error={fieldErrors.title}>
               <Input
                 id="announcement-title"
@@ -141,13 +160,34 @@ export default function AdminAnnouncementsPage() {
                 </SelectContent>
               </Select>
             </FormField>
+            <FormField label="Audience" htmlFor="announcement-audience">
+              <Select
+                value={form.target_role}
+                onValueChange={(value) =>
+                  setForm((current) => ({
+                    ...current,
+                    target_role: value as AnnouncementTarget,
+                  }))
+                }
+              >
+                <SelectTrigger id="announcement-audience">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All roles</SelectItem>
+                  <SelectItem value="student">Students only</SelectItem>
+                  <SelectItem value="professor">Professors only</SelectItem>
+                  <SelectItem value="admin">Admins only</SelectItem>
+                </SelectContent>
+              </Select>
+            </FormField>
           </div>
           <FormField label="Message" htmlFor="announcement-message" required error={fieldErrors.message}>
             <Textarea
               id="announcement-message"
               value={form.message}
               onChange={(event) => setForm((current) => ({ ...current, message: event.target.value }))}
-              placeholder="Write the announcement that everyone will see..."
+              placeholder="Write the announcement that your chosen audience will see..."
               maxLength={4000}
               rows={4}
             />
@@ -158,6 +198,20 @@ export default function AdminAnnouncementsPage() {
         </form>
       </Card>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium text-muted-foreground">Show:</span>
+        {(["all", "student", "professor", "admin"] as const).map((option) => (
+          <Button
+            key={option}
+            size="sm"
+            variant={audienceFilter === option ? "default" : "outline"}
+            onClick={() => setAudienceFilter(option)}
+          >
+            {targetLabels[option]}
+          </Button>
+        ))}
+      </div>
+
       <QueryState
         loading={announcements.loading}
         error={announcements.error}
@@ -165,10 +219,10 @@ export default function AdminAnnouncementsPage() {
         onRetry={announcements.reload}
         skeleton={<Card className="h-32" />}
       >
-        {(items) =>
-          items.length ? (
+        {() =>
+          visibleItems.length ? (
             <div className="space-y-3">
-              {items.map((item) => (
+              {visibleItems.map((item) => (
                 <Card key={item.id} className="flex items-start gap-3 p-4">
                   <Megaphone className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1 space-y-1">
@@ -177,6 +231,7 @@ export default function AdminAnnouncementsPage() {
                       <Badge variant="outline" className="capitalize">
                         {item.severity}
                       </Badge>
+                      <Badge variant="secondary">{targetLabels[item.target_role]}</Badge>
                       {item.created_at ? (
                         <span className="text-xs text-muted-foreground">
                           {formatDateTime(item.created_at)}
@@ -200,7 +255,7 @@ export default function AdminAnnouncementsPage() {
             </div>
           ) : (
             <Card className="p-8 text-center text-sm text-muted-foreground">
-              No active announcements. Published notices will appear here and on all dashboards.
+              No active announcements for this audience.
             </Card>
           )
         }

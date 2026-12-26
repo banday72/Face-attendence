@@ -17,11 +17,14 @@ import { api } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
 import { cn, formatDateTime } from "@/lib/utils";
 
+export type AnnouncementTarget = "all" | "student" | "professor" | "admin";
+
 export interface AnnouncementItem {
   id: string;
   title: string;
   message: string;
   severity: "info" | "warning" | "danger";
+  target_role: AnnouncementTarget;
   created_at: string | null;
 }
 
@@ -41,6 +44,12 @@ export function normalizeAnnouncements(payload: unknown): AnnouncementItem[] {
           value.severity === "warning" || value.severity === "danger"
             ? value.severity
             : "info",
+        target_role:
+          value.target_role === "student" ||
+          value.target_role === "professor" ||
+          value.target_role === "admin"
+            ? value.target_role
+            : "all",
         created_at: typeof value.created_at === "string" ? value.created_at : null,
       },
     ];
@@ -109,6 +118,11 @@ export function AnnouncementNotice() {
                   <Badge variant="outline" className="capitalize">
                     {item.severity}
                   </Badge>
+                  {item.target_role !== "all" ? (
+                    <Badge variant="secondary" className="capitalize">
+                      {item.target_role}
+                    </Badge>
+                  ) : null}
                   {item.created_at ? (
                     <span className="text-xs opacity-70">{formatDateTime(item.created_at)}</span>
                   ) : null}
